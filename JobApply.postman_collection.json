@@ -869,7 +869,7 @@
           "request": {
             "method": "POST",
             "url": "{{base_url}}/api/preflight",
-            "description": "Return 0-4 clarifying questions for an agent before it runs. `agent` is one of resume, prep, thankyou, optimize, aq; `fields` holds the same values the run request would carry (job_posting, company, role, ...). Never fails: any error or a 15s timeout returns an empty list. Send the answers as `clarifications` ({question text: answer}) on the run request. Admin accounts get 403.",
+            "description": "Return clarifying questions for an agent before it runs (at most 4; the prompt asks for 3, each one sentence with short suggested choices). `agent` is one of resume, prep, thankyou, optimize, aq. `fields` holds the same values the run request would carry; only these keys are used and others are dropped: job_posting, company, role, contact, instruction, question, tone, round_type, focus, interviewer, topics, jd_folder_id, folder_id, optimize_resume, optimize_cover_letter. For `resume`, `jd_folder_id` loads the JD from that Drive folder when job_posting is empty; for `optimize`, `folder_id` (+ `optimize_resume` / `optimize_cover_letter` as \"true\"/\"false\") adds the JD and the ticked tailored documents. Drive folders must be linked to one of your applications, otherwise they are ignored. Response: `{questions: [{id, text, choices|null}]}`. It never fails a run: a model error, missing resume/profile, or a 15s timeout returns `{questions: []}`. Errors: 401 unauthenticated, 403 admin, 422 unknown agent, 429 over 30 calls/hour per IP. Send the user's answers as `clarifications` ({question text: answer}) on the run request; blank answers are dropped and at most 4 entries of 1000 characters are used.",
             "header": [
               {
                 "key": "Content-Type",
@@ -893,7 +893,7 @@
           "request": {
             "method": "POST",
             "url": "{{base_url}}/api/run",
-            "description": "Start a resume generation run. Returns {run_id, machine_id}. Set fly-force-instance-id cookie to machine_id before opening the SSE stream to ensure the stream hits the same Fly.io machine.\n\n**JD source (mutually exclusive):**\n- `job_posting`: paste the full JD text directly\n- `jd_folder_id`: Google Drive folder ID — server loads `job_description.md` from the folder server-side (preferred when re-running from tracker)\n\nIf `app_id` is set and `job_posting` was pasted (not loaded via `jd_folder_id`), the server saves `job_description.md` to the run's Drive output folder and registers a `job_description` linked run on the application.",
+            "description": "Start a resume generation run. Returns {run_id, machine_id}. Set fly-force-instance-id cookie to machine_id before opening the SSE stream to ensure the stream hits the same Fly.io machine.\n\n**JD source (mutually exclusive):**\n- `job_posting`: paste the full JD text directly\n- `jd_folder_id`: Google Drive folder ID — server loads `job_description.md` from the folder server-side (preferred when re-running from tracker)\n\nIf `app_id` is set and `job_posting` was pasted (not loaded via `jd_folder_id`), the server saves `job_description.md` to the run's Drive output folder and registers a `job_description` linked run on the application. Optional `clarifications` ({question: answer}) from POST /api/preflight are added to the agent prompt.",
             "header": [
               {
                 "key": "Content-Type",
@@ -947,7 +947,7 @@
           "request": {
             "method": "POST",
             "url": "{{base_url}}/api/prep",
-            "description": "Start an interview prep run. interviewer accepts freeform multi-line text (one interviewer per line — name/role/LinkedIn, etc.); interview_date, interview_time, and location are all optional and each only shown in the generated doc if provided. Returns {prep_id, machine_id}. Set fly-force-instance-id cookie to machine_id before opening the SSE stream. domain (optional) is the company's domain — pass it directly, or supply app_id and it is read from that application's tracker record, so brand-color/logo lookups use it directly instead of a fuzzy company-name search that can match the wrong company for a common/ambiguous name.",
+            "description": "Start an interview prep run. interviewer accepts freeform multi-line text (one interviewer per line — name/role/LinkedIn, etc.); interview_date, interview_time, and location are all optional and each only shown in the generated doc if provided. Returns {prep_id, machine_id}. Set fly-force-instance-id cookie to machine_id before opening the SSE stream. domain (optional) is the company's domain — pass it directly, or supply app_id and it is read from that application's tracker record, so brand-color/logo lookups use it directly instead of a fuzzy company-name search that can match the wrong company for a common/ambiguous name. Optional `clarifications` ({question: answer}) from POST /api/preflight are added to the agent prompt.",
             "header": [
               {
                 "key": "Content-Type",
@@ -1074,7 +1074,7 @@
                 "thankyou"
               ]
             },
-            "description": "Generate a post-interview thank-you email. Returns `{ty_id, machine_id}`. Output is an editable email body + subject line, saved as DOCX and uploaded to Drive.",
+            "description": "Generate a post-interview thank-you email. Returns `{ty_id, machine_id}`. Output is an editable email body + subject line, saved as DOCX and uploaded to Drive. Optional `clarifications` ({question: answer}) from POST /api/preflight are added to the agent prompt.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"job_posting\": \"...\",\n  \"company\": \"Acme Corp\",\n  \"role\": \"Solutions Engineer\",\n  \"round_type\": \"Hiring Manager\",\n  \"interviewer\": \"Sarah Chen\",\n  \"topics\": \"MCP integration roadmap, scaling connectors\",\n  \"tone\": \"professional\",\n  \"app_id\": \"{{app_id}}\",\n  \"clarifications\": {\"Which story should lead?\": \"The migration project\"}\n}",
@@ -1149,7 +1149,7 @@
                 "optimize"
               ]
             },
-            "description": "Optimize an existing run's resume and/or cover letter in-place based on a user instruction. `folder_id` must be a Drive folder that belongs to the calling user (verified via application records). Returns `{optimize_id, machine_id}`. Use machine_id to pin subsequent SSE requests. Rate-limited to one active optimize per user.",
+            "description": "Optimize an existing run's resume and/or cover letter in-place based on a user instruction. `folder_id` must be a Drive folder that belongs to the calling user (verified via application records). Returns `{optimize_id, machine_id}`. Use machine_id to pin subsequent SSE requests. Rate-limited to one active optimize per user. Optional `clarifications` ({question: answer}) from POST /api/preflight are added to the agent prompt.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"folder_id\": \"{{folder_id}}\",\n  \"instruction\": \"Strengthen the opening bullet to emphasize API-first delivery\",\n  \"optimize_resume\": true,\n  \"optimize_cover_letter\": false,\n  \"clarifications\": {\"Which story should lead?\": \"The migration project\"}\n}",

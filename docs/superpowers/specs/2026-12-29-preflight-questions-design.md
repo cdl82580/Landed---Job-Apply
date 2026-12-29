@@ -40,3 +40,11 @@ Before an agent runs, ask the user a few targeted questions whose answers are fe
 
 ## Left to the builder
 Exact prompt wording, choice rendering, test coverage layout.
+
+## As built (differences from the design above)
+- Prompt asks for at most 3 questions (parsing still accepts up to 4), one sentence of at most 20 words each, choices at most 5 words; output capped at 600 tokens.
+- `/api/preflight` is rate-limited to 30/hour per IP, whitelists `fields` keys, and runs on a dedicated 2-thread pool; the model call has a 12s client timeout with retries disabled.
+- Resume text for pre-flight is read from the .docx XML, not pandoc (pandoc was ~6.8s per call on Fly).
+- Resume (`jd_folder_id`) and optimize (`folder_id` + document flags) pre-flight read Drive context, only for folders linked to the user's applications.
+- `/api/aq/{id}/clarify` returns 410 instead of being kept functional; its dead state and `needs_clarification` fields were removed.
+- Live latency: ~3s end to end (load 0.5s, read ~0s, model ~2.2s).

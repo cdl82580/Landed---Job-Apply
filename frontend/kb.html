@@ -1217,6 +1217,16 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 </ol>
 <p>This is why the web machine stays scaled to 1 — SSE across multiple machines without shared state would lose events.</p>
 
+<h2>Clarifying Questions Before a Run</h2>
+<p>When you submit the Resume, Optimize, Application Questions, Interview Prep or Thank You form on the web app, it first calls <code>POST /api/preflight</code>. Claude looks at the job description, your resume and profile guide, and what you typed, and returns up to 3 short questions that would change the output (for example, which story to lead with). Suggested answers appear as chips you can click.</p>
+<ul>
+  <li><strong>Always optional</strong> — choose <em>Run with answers</em> to send what you filled in, or <em>Run without questions</em> to skip. Blank answers are ignored</li>
+  <li><strong>No questions needed?</strong> The run simply starts. The same happens if the question step fails or takes longer than 15 seconds</li>
+  <li>Answers are passed to the agent as <code>clarifications</code> on the run request and are used for that run only — they are not stored</li>
+  <li>The Resume form reads the JD from the selected application's Drive folder when the textarea is empty; Optimize also considers the JD and the text of the documents you ticked. Only folders linked to your own applications are read</li>
+  <li>Limited to 30 calls per hour per IP; Slack and Teams runs don't ask questions</li>
+</ul>
+
 <h2>Interview Prep</h2>
 <p>The prep workflow (<code>POST /api/prep</code>) generates a compact 2-page interview prep reference card. It follows the same SSE streaming pattern as the run workflow. Select an existing tracker application (which must have a saved <code>job_description.md</code> in its Drive folder), enter the interview round and an optional focus/slant, and hit <strong>Generate Prep</strong>. Company and role auto-fill from the selected application.</p>
 

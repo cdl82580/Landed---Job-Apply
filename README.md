@@ -258,7 +258,7 @@ job-apply/
 
 1. Go to https://apply.cdlav.us/ — public marketing/landing page (`frontend/index.html`); logged-in visitors are auto-redirected to `/tracking.html` (or `/admin.html`)
 2. Register (email/password or Google), upload `master.docx` (or use the **Build Master Resume** wizard on the Agent tab if you don't have one yet), and answer the guided **Profile & Voice Guide** wizard
-3. **Agent tab** — paste a job posting, enter company + role, hit **Generate**; use **Application Questions** to draft answers to supplemental app questions; or use **Interview Prep** for a prep doc
+3. **Agent tab** — paste a job posting, enter company + role, hit **Generate**; use **Application Questions** to draft answers to supplemental app questions; or use **Interview Prep** for a prep doc. Each agent may first ask a few [clarifying questions](#clarifying-questions-pre-flight)
 4. **Tracker tab** — track applications, add notes, link to agent runs
 5. **Calendar tab** — view and manage interview events and deadlines with Slack/email reminders
 6. **Knowledge Base** (`/kb.html`) — searchable help articles; admin-managed via the KB tab in the admin dashboard
@@ -273,6 +273,13 @@ job-apply/
 - Optional single AI polish pass tightens wording without inventing facts, numbers, or achievements you didn't provide
 - On completion the DOCX is both offered as a direct download and saved as your live master resume — every other agent can use it immediately, no separate upload step
 - If you already have a master resume, generating a new one asks for confirmation and automatically keeps the replaced version as a downloadable/restorable backup (see Profile page)
+
+### Clarifying Questions (pre-flight)
+- Applies to the web forms for Resume, Optimize, Application Questions, Interview Prep and Thank You (not Slack/Teams, not Build Master Resume)
+- On submit, the form calls `POST /api/preflight`; Claude reads the JD, your resume and profile guide plus the form fields and returns up to 3 short, JD-specific questions (suggested answers as chips). If nothing is worth asking, or the call fails or exceeds 15s, the run just starts
+- Every question is optional: **Run with answers** sends the non-blank answers as `clarifications` on the run request; **Run without questions** sends none. Answers are used for that run only and are not stored
+- Resume uses the JD from the selected application's Drive folder when the textarea is empty; Optimize also sees the JD and the text of the ticked tailored documents. Drive folders are only read if they're linked to one of your applications
+- Rate-limited to 30/hour per IP; runs on its own 2-thread pool with a 12s model timeout so it can't starve SSE streams. Resume text is read straight from the .docx XML (pandoc took ~7s per call on the Fly machine). Each call logs `preflight agent=… load=… read=… model=…` timings (visible in `fly logs`)
 
 ### Application Questions
 - Select an existing tracker application — requires a saved `job_description.md` in the app's Drive folder
@@ -602,12 +609,12 @@ See `JobApply.postman_collection.json` for the full request/response reference.
 | GET | `/api/resume-builder/{id}/stream` | cookie | SSE progress stream (`done` event includes `files.resume`) |
 | GET | `/api/resume-builder/{id}/status` | cookie | Poll resume-builder run status |
 | GET | `/api/resume-builder/{id}/files/{name}` | cookie | Download the generated master resume DOCX |
-| POST | `/api/preflight` | cookie | Ask 0-4 clarifying questions before a run: body `{agent: resume\|prep\|thankyou\|optimize\|aq, fields}` → `{questions: [{id, text, choices}]}`; rate-limited to 30/hour per IP (429); never errors otherwise (empty list on any failure or after 15s). Send the answers as `clarifications` (`{question: answer}`) on the run request |
+| POST | `/api/preflight` | cookie | Ask clarifying questions (at most 4 returned; the prompt asks for 3) before a run: body `{agent: resume\|prep\|thankyou\|optimize\|aq, fields}` (unknown field keys are dropped; `jd_folder_id` / `folder_id` + `optimize_resume` / `optimize_cover_letter` pull Drive context for resume / optimize) → `{questions: [{id, text, choices}]}`; rate-limited to 30/hour per IP (429); never errors otherwise (empty list on any failure or after 15s). Send the answers as `clarifications` (`{question: answer}`) on the run request |
 | POST | `/api/run` | cookie | Start resume generation run → returns `{run_id, machine_id}`; accepts `jd_folder_id` to load JD server-side from Drive and optional `clarifications` |
 | GET | `/api/run/{id}/stream` | cookie | SSE progress stream (`done` event includes `replacements_warning` if < 70% XML edits succeeded) |
 | GET | `/api/run/{id}/status` | cookie | Poll run status |
 | GET | `/api/run/{id}/files/{name}` | cookie | Download output file |
-| POST | `/api/prep` | cookie | Start interview prep run → returns `{prep_id, machine_id}` |
+| POST | `/api/prep` | cookie | Start interview prep run → returns `{prep_id, machine_id}`; accepts optional `clarifications` |
 | GET | `/api/prep/{id}/stream` | cookie | SSE prep progress stream |
 | GET | `/api/prep/{id}/status` | cookie | Poll prep status |
 | GET | `/api/prep/{id}/files/{name}` | cookie | Download prep DOCX |
@@ -615,11 +622,11 @@ See `JobApply.postman_collection.json` for the full request/response reference.
 | POST | `/api/aq/{id}/clarify` | cookie | Removed — always returns 410; use `/api/preflight` before starting |
 | GET | `/api/aq/{id}/stream` | cookie | SSE stream: `progress`, `done` (answer + char_count + follow_ups), `error` |
 | GET | `/api/aq/{id}/status` | cookie | Poll AQ status |
-| POST | `/api/thankyou` | cookie | Start thank-you email run → returns `{ty_id, machine_id}` |
+| POST | `/api/thankyou` | cookie | Start thank-you email run → returns `{ty_id, machine_id}`; accepts optional `clarifications` |
 | GET | `/api/thankyou/{id}/stream` | cookie | SSE stream: `progress`, `done` (email_text + subject + files), `error` |
 | GET | `/api/thankyou/{id}/status` | cookie | Poll thank-you status |
 | GET | `/api/thankyou/{id}/files/{name}` | cookie | Download thank-you DOCX |
-| POST | `/api/optimize` | cookie | Optimize an existing run's resume/cover letter in place per a user instruction → returns `{optimize_id, machine_id}`; folder ownership verified via Tigris app records; rate-limited to one active optimize per user |
+| POST | `/api/optimize` | cookie | Optimize an existing run's resume/cover letter in place per a user instruction → returns `{optimize_id, machine_id}`; folder ownership verified via Tigris app records; rate-limited to one active optimize per user; accepts optional `clarifications` |
 | GET | `/api/optimize/{id}/stream` | cookie | SSE optimize progress stream (`done` event includes `change_summary` list + `replacements_warning`) |
 | GET | `/api/optimize/{id}/status` | cookie | Poll optimize status: `queued | running | done | error` |
 | GET | `/api/optimize/{id}/files/{name}` | cookie | Download optimized DOCX |
