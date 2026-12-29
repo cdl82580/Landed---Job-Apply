@@ -25,6 +25,7 @@ import logging
 import os
 import tempfile
 import time
+import zipfile
 import re
 import shlex
 import shutil
@@ -2996,6 +2997,29 @@ Return ONLY a JSON object, no preamble and no markdown fences:
 """
 
 
+def _quick_docx_text(path: Path) -> str:
+    """Approximate plain text of a .docx straight from word/document.xml.
+
+    Pre-flight only needs the gist of the resume, and pandoc costs ~7s per call on
+    the Fly machine (vs ~0.5s locally), so this skips it. Paragraphs (including those
+    inside table cells) become lines; run text is concatenated."""
+    with zipfile.ZipFile(path) as z:
+        xml = z.read("word/document.xml").decode("utf-8", errors="replace")
+    lines = []
+    for para in re.findall(r"<w:p[ >].*?</w:p>", xml, flags=re.S):
+        text = "".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", para))
+        text = html.unescape(text).strip()
+        if text:
+            lines.append(text)
+    return "\n".join(lines)
+
+
+def _read_preflight_inputs(fields: dict[str, str], config: WorkflowConfig) -> tuple[str, str, str]:
+    resume = config.master_resume if config.master_resume else MASTER_RESUME
+    profile = config.profile_text if config.profile_text is not None else read_file(PROFILE_FILE)
+    return fields.get("job_posting", ""), _quick_docx_text(resume), profile
+
+
 def generate_preflight_questions(
     agent: str,
     fields: dict[str, str],
@@ -3008,7 +3032,7 @@ def generate_preflight_questions(
         raise ValueError(f"Unknown pre-flight agent: {agent}")
 
     t0 = time.monotonic()
-    job_posting, resume_text, profile = step1_read_inputs(fields.get("job_posting", ""), config)
+    job_posting, resume_text, profile = _read_preflight_inputs(fields, config)
     if timings is not None:
         timings["read"] = time.monotonic() - t0
     form_fields = "\n".join(

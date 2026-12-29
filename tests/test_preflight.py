@@ -120,7 +120,7 @@ def _gen(agent="resume", reply=None, fields=None):
 
     cfg = apply.WorkflowConfig(progress=lambda m: None)
     with patch("apply.claude", fake_claude), \
-         patch("apply.step1_read_inputs", return_value=("JD text", "resume text", "profile text")):
+         patch("apply._read_preflight_inputs", return_value=("JD text", "resume text", "profile text")):
         out = apply.generate_preflight_questions(agent, fields or {"job_posting": "JD text"}, cfg)
     return out, seen
 
@@ -314,7 +314,7 @@ class TestPreflightHardening:
 
         cfg = apply.WorkflowConfig(progress=lambda m: None)
         with patch("apply.claude", fake_claude), \
-             patch("apply.step1_read_inputs", return_value=("j", "r", "p")):
+             patch("apply._read_preflight_inputs", return_value=("j", "r", "p")):
             apply.generate_preflight_questions("resume", {}, cfg)
         assert seen["timeout"] <= 14
 
@@ -352,7 +352,7 @@ def test_preflight_model_failure_is_logged(caplog):
         raise RuntimeError("anthropic down")
 
     with patch("apply.claude", boom), \
-         patch("apply.step1_read_inputs", return_value=("j", "r", "p")), \
+         patch("apply._read_preflight_inputs", return_value=("j", "r", "p")), \
          caplog.at_level("WARNING", logger="apply"):
         assert apply.generate_preflight_questions("resume", {}, cfg) == []
     assert "anthropic down" in caplog.text
@@ -497,7 +497,7 @@ class TestPreflightLatency:
 
         cfg = apply.WorkflowConfig(progress=lambda m: None)
         with patch("apply.claude", fake_claude), \
-             patch("apply.step1_read_inputs", return_value=("j", "r", "p")):
+             patch("apply._read_preflight_inputs", return_value=("j", "r", "p")):
             apply.generate_preflight_questions("resume", {}, cfg)
         assert "at most 3 questions" in seen["system"]
         assert "at most 20 words" in seen["system"]
@@ -529,7 +529,7 @@ class TestPreflightStageTimings:
         cfg = apply.WorkflowConfig(progress=lambda m: None)
         timings = {}
         with patch("apply.claude", return_value='{"questions": []}'), \
-             patch("apply.step1_read_inputs", return_value=("j", "r", "p")):
+             patch("apply._read_preflight_inputs", return_value=("j", "r", "p")):
             apply.generate_preflight_questions("resume", {}, cfg, timings=timings)
         assert set(timings) == {"read", "model"} and all(v >= 0 for v in timings.values())
 
@@ -546,3 +546,43 @@ class TestPreflightStageTimings:
         assert "read=0.4s" in line and "model=2.1s" in line
         import logging
         assert any(isinstance(h, logging.StreamHandler) for h in api.logger.handlers)
+
+
+# ---------------------------------------------------------------------------
+# Resume text without pandoc (6.8s per call on the Fly machine)
+# ---------------------------------------------------------------------------
+import zipfile
+
+DOCX_XML = (
+    '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+    '<w:p><w:r><w:t>Corey Laverdiere</w:t></w:r></w:p>'
+    '<w:p><w:r><w:t xml:space="preserve">Solutions </w:t></w:r><w:r><w:t>&amp; Integration</w:t></w:r></w:p>'
+    '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Python</w:t></w:r></w:p></w:tc>'
+    '<w:tc><w:p><w:r><w:t>APIs</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+    '</w:body></w:document>'
+)
+
+
+def _write_docx(path):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml", DOCX_XML)
+    return path
+
+
+class TestQuickDocxText:
+    def test_extracts_paragraphs_runs_entities_and_table_cells(self, tmp_path):
+        text = apply._quick_docx_text(_write_docx(tmp_path / "r.docx"))
+        assert text.split("\n") == ["Corey Laverdiere", "Solutions & Integration", "Python", "APIs"]
+
+    def test_preflight_reads_resume_without_pandoc(self, tmp_path):
+        seen = {}
+
+        def fake_claude(system, user, **kw):
+            seen["user"] = user
+            return '{"questions": []}'
+
+        cfg = apply.WorkflowConfig(progress=lambda m: None, profile_text="PROFILE",
+                                   master_resume=_write_docx(tmp_path / "r.docx"))
+        with patch("apply.claude", fake_claude), patch("apply.run", side_effect=AssertionError("pandoc used")):
+            apply.generate_preflight_questions("resume", {"job_posting": "THE JD"}, cfg)
+        assert "Solutions & Integration" in seen["user"] and "THE JD" in seen["user"] and "PROFILE" in seen["user"]
