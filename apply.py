@@ -23,6 +23,7 @@ import html
 import json
 import logging
 import os
+import tempfile
 import re
 import shlex
 import shutil
@@ -1741,6 +1742,35 @@ def get_gdrive_job_posting(folder_id: str, config: WorkflowConfig) -> str | None
         return None
     except Exception:
         return None
+
+
+def fetch_run_folder_context(
+    folder_id: str, config: WorkflowConfig, want_resume: bool, want_cover: bool,
+) -> dict[str, str]:
+    """Best-effort JD plus the tailored resume / cover letter text of a Drive run
+    folder, for pre-flight questions. Any Drive or parse failure yields empty strings."""
+    ctx = {"job_posting": "", "tailored_resume": "", "cover_letter": ""}
+    try:
+        ctx["job_posting"] = get_gdrive_job_posting(folder_id, config) or ""
+        service = _gdrive_service(config)
+        if service is None:
+            return ctx
+        files = _gdrive_list_files(service, folder_id)
+        wanted = {
+            "tailored_resume": (want_resume, lambda n: re.match(r"^Resume_.*\.docx$", n) and not n.endswith("_ATS.docx")),
+            "cover_letter":    (want_cover,  lambda n: re.match(r"^CoverLetter_.*\.docx$", n)),
+        }
+        for key, (wanted_flag, matches) in wanted.items():
+            f = next((f for f in files if matches(f["name"])), None)
+            if not wanted_flag or f is None:
+                continue
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "doc.docx"
+                path.write_bytes(_gdrive_download_file(service, f["id"]))
+                ctx[key] = extract_resume_text(WorkflowConfig(progress=lambda _m: None, master_resume=path))
+    except Exception:
+        logger.warning("Could not read run folder context for pre-flight", exc_info=True)
+    return ctx
 
 
 def save_gdrive_job_posting(folder_id: str, markdown: str, config: WorkflowConfig) -> bool:

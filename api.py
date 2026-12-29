@@ -145,6 +145,7 @@ try:
         WorkflowError,
         WorkflowResult,
         extract_resume_text,
+        fetch_run_folder_context,
         generate_app_question_answer,
         generate_interview_prep,
         generate_preflight_questions,
@@ -2589,9 +2590,46 @@ _MAX_PREFLIGHT_FIELD_LEN = 8000
 _PREFLIGHT_FIELDS = frozenset({
     "job_posting", "company", "role", "contact", "instruction", "question", "tone",
     "round_type", "focus", "interviewer", "topics",
+    "jd_folder_id", "folder_id", "optimize_resume", "optimize_cover_letter",
 })
+
+
+def _user_allowed_folder_ids(user_id: str) -> set[str]:
+    """Drive run-folder ids linked to this user's applications. Safe against IDOR
+    because link_run() validates gdrive_folder_id against the user's real Drive
+    folders before it's ever allowed into linked_runs."""
+    from scripts import applications as app_store
+    apps_result = app_store.list_applications(user_id)
+    return {
+        run.get("gdrive_folder_id")
+        for app_rec in (apps_result.get("items") or [])
+        for run in (app_rec.get("linked_runs") or [])
+        if run.get("gdrive_folder_id")
+    }
 # Dedicated pool so slow model calls can't starve the SSE streams on the default executor.
 _preflight_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="preflight")
+
+
+def _add_drive_context(agent: str, fields: dict[str, str], user_id: str, config: WorkflowConfig) -> None:
+    """Resolve Drive folder ids in pre-flight fields into JD / document text, in place.
+    Folder ids the user does not own are dropped without any Drive call."""
+    folder = fields.pop("jd_folder_id", "") if agent == "resume" else fields.pop("folder_id", "")
+    fields.pop("jd_folder_id", None)
+    fields.pop("folder_id", None)
+    want_resume = fields.pop("optimize_resume", "true") == "true"
+    want_cover = fields.pop("optimize_cover_letter", "true") == "true"
+    if not folder or agent not in ("resume", "optimize") or folder not in _user_allowed_folder_ids(user_id):
+        return
+    if agent == "resume":
+        if not fields.get("job_posting", "").strip():
+            jd = get_gdrive_job_posting(folder, config) or ""
+            if jd:
+                fields["job_posting"] = jd[:_MAX_PREFLIGHT_FIELD_LEN]
+        return
+    ctx = fetch_run_folder_context(folder, config, want_resume, want_cover)
+    for key, value in ctx.items():
+        if value:
+            fields[key] = value[:_MAX_PREFLIGHT_FIELD_LEN]
 
 
 @app.post("/api/preflight")
@@ -2627,6 +2665,7 @@ async def preflight(req: PreflightRequest, request: Request):
                 user_id=user_id,
                 user_label=user_data["email"],
             )
+            _add_drive_context(req.agent, fields, user_id, config)
             return generate_preflight_questions(req.agent, fields, config)
         finally:
             Path(tmp.name).unlink(missing_ok=True)
@@ -3476,18 +3515,8 @@ async def create_optimize(req: OptimizeRequest, request: Request, response: Resp
     if not req.optimize_resume and not req.optimize_cover_letter:
         raise HTTPException(400, "Select at least one document to optimize")
 
-    # Verify the folder belongs to this user via their application records —
-    # same authorization check as /api/gdrive/runs/{folder_id}/job_posting.
-    # Safe against IDOR because link_run() validates gdrive_folder_id against
-    # the user's real Drive folders before it's ever allowed into linked_runs.
-    from scripts import applications as app_store
-    apps_result = app_store.list_applications(user_id)
-    allowed_ids = {
-        run.get("gdrive_folder_id")
-        for app_rec in (apps_result.get("items") or [])
-        for run in (app_rec.get("linked_runs") or [])
-        if run.get("gdrive_folder_id")
-    }
+    # Verify the folder belongs to this user via their application records.
+    allowed_ids = _user_allowed_folder_ids(user_id)
     if req.folder_id not in allowed_ids:
         raise HTTPException(403, "Access denied to this Drive folder")
 

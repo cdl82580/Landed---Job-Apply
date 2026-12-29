@@ -1828,8 +1828,9 @@
   // ── Pre-flight clarifying questions ───────────────────────────────
   // Resolves {question: answer} (non-blank answers only), or {} when there
   // are no questions, the request fails, or the user skips.
+  let _aqSkipPreflight = false;
   const _preflightBusy = new WeakSet();
-  async function preflightGate(agent, fields, anchorEl) {
+  async function preflightGate(agent, fields, anchorEl, placeBefore = anchorEl) {
     // A second submit of the SAME form while its questions are loading/open is
     // ignored (never resolved); other agent forms are unaffected.
     if (_preflightBusy.has(anchorEl)) return new Promise(() => {});
@@ -1905,7 +1906,7 @@
       });
       skip.addEventListener('click', () => finish({}));
 
-      anchorEl.parentNode.insertBefore(panel, anchorEl);
+      placeBefore.parentNode.insertBefore(panel, placeBefore);
       anchorEl.innerHTML = original;
       anchorEl.disabled = true;
     });
@@ -1950,7 +1951,8 @@
 
     const clar = await preflightGate('resume', {
       job_posting: jobPosting, company: raw.company, role: raw.role, contact: raw.contact || '',
-    }, submitBtn);
+      jd_folder_id: _runJdFolderId || '',
+    }, submitBtn, submitBtn.parentElement);
     Object.assign(body, withClarifications(clar));
 
     // Reset
@@ -2238,7 +2240,8 @@
     const optCompany = _optCompanyCtx, optRole = _optRoleCtx;
     const optBtn = document.getElementById('optSubmitBtn');
     const optClar = await preflightGate('optimize', {
-      instruction, company: optCompany, role: optRole,
+      instruction, company: optCompany, role: optRole, folder_id: optFolderId,
+      optimize_resume: String(doResume), optimize_cover_letter: String(doCover),
     }, optBtn);
 
     const optLog = document.getElementById('optLog');
@@ -2422,6 +2425,8 @@
 
   // Submit AQ
   document.getElementById('aqSubmitBtn').addEventListener('click', async () => {
+    const skipPreflight = _aqSkipPreflight;
+    _aqSkipPreflight = false;
     const errEl = document.getElementById('aqFormErr');
     errEl.style.display = 'none';
 
@@ -2458,7 +2463,8 @@
     _aqRoleCtx    = role;
 
     const aqAppId = _aqAppId;
-    const aqClar = await preflightGate('aq', {
+    // Refinement chips re-submit the same form; don't ask the questions twice.
+    const aqClar = skipPreflight ? {} : await preflightGate('aq', {
       question, job_posting: jd, company, role, tone,
     }, document.getElementById('aqSubmitBtn'));
 
@@ -2563,6 +2569,7 @@
           const qEl = document.getElementById('aqQuestion');
           qEl.value = qEl.value.trim() + '\n\nAdditional context: ' + fu;
           hide('aqResultsCard');
+          _aqSkipPreflight = true;
           document.getElementById('aqSubmitBtn').click();
         });
         fuContainer.appendChild(chip);

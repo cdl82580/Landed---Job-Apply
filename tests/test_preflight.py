@@ -364,3 +364,121 @@ def test_no_dead_clarification_code_left():
     assert "_submit_aq_clarifications" not in (root / "slack_bot.py").read_text()
     assert "clarify_event" not in (root / "api.py").read_text()
     assert "two-phase" not in (root / "frontend" / "index.html").read_text()
+
+
+# ---------------------------------------------------------------------------
+# Deferred minors: prompts, Drive context, UI details
+# ---------------------------------------------------------------------------
+import pytest
+
+FOLDER = "drive-folder-1"
+
+
+def _capture_prompt(fn, *args, **kwargs):
+    seen = {}
+
+    def fake_claude(system, user, **kw):
+        seen["user"] = user
+        raise RuntimeError("stop")
+
+    with patch("apply.claude", fake_claude):
+        with pytest.raises(Exception):
+            fn(*args, **kwargs)
+    return seen["user"]
+
+
+class TestAllAgentPromptsCarryAnswers:
+    def test_prep_prompt(self, tmp_path):
+        cfg = apply.InterviewPrepConfig(round_type="Hiring Manager", focus="", progress=lambda m: None,
+                                        profile_text="p", master_resume=tmp_path / "r.docx", clarifications=CLAR)
+        with patch("apply.OUTPUT_DIR", tmp_path), patch("apply.extract_resume_text", return_value="resume"), \
+             patch("apply._parse_styled_resume", return_value={}):
+            user = _capture_prompt(apply.generate_interview_prep, "JD", "Acme", "SE", cfg)
+        assert "A: Lead with the migration story" in user
+
+    def test_thankyou_prompt(self, tmp_path):
+        cfg = apply.ThankYouConfig(job_posting="JD", company="Acme", role="SE", round_type="Hiring Manager",
+                                   progress=lambda m: None, profile_text="p",
+                                   master_resume=tmp_path / "r.docx", clarifications=CLAR)
+        with patch("apply.OUTPUT_DIR", tmp_path), patch("apply.extract_resume_text", return_value="resume"):
+            user = _capture_prompt(apply.generate_thank_you_email, cfg)
+        assert "A: Lead with the migration story" in user
+
+    def test_optimize_resume_prompt(self, tmp_path):
+        cfg = apply.OptimizeConfig(folder_id=FOLDER, instruction="tighten", company="Acme", role="SE",
+                                   optimize_cover_letter=False, progress=lambda m: None, clarifications=CLAR)
+        service = MagicMock()
+        service.files.return_value.get.return_value.execute.return_value = {"name": "Acme_SE"}
+        files = [{"id": "1", "name": "Resume_X.docx"}, {"id": "2", "name": "CoverLetter_X.docx"}]
+        with patch("apply.OUTPUT_DIR", tmp_path), patch("apply._gdrive_service", return_value=service), \
+             patch("apply._gdrive_list_files", return_value=files), \
+             patch("apply.get_gdrive_job_posting", return_value="JD"), \
+             patch("apply._gdrive_download_file", return_value=b"x"), \
+             patch("apply._parse_styled_resume", return_value={"jobs": []}), \
+             patch("apply._build_resume_field_map", return_value={}):
+            user = _capture_prompt(apply.optimize_run, cfg)
+        assert "A: Lead with the migration story" in user
+
+
+class TestPreflightDriveContext:
+    def _post(self, authed_client, agent, fields):
+        with patch("api.generate_preflight_questions", return_value=[]) as g:
+            r = authed_client.post("/api/preflight", json={"agent": agent, "fields": fields})
+        assert r.status_code == 200
+        return g.call_args.args[1]
+
+    def test_resume_with_jd_folder_gets_drive_jd(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        with patch("api._user_allowed_folder_ids", return_value={FOLDER}), \
+             patch("api.get_gdrive_job_posting", return_value="DRIVE JD"):
+            got = self._post(authed_client, "resume", {"jd_folder_id": FOLDER, "company": "Acme"})
+        assert got["job_posting"] == "DRIVE JD" and "jd_folder_id" not in got
+
+    def test_folder_not_owned_is_ignored(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        with patch("api._user_allowed_folder_ids", return_value=set()), \
+             patch("api.get_gdrive_job_posting") as drive:
+            got = self._post(authed_client, "resume", {"jd_folder_id": FOLDER})
+        drive.assert_not_called()
+        assert "job_posting" not in got
+
+    def test_optimize_gets_jd_and_ticked_documents(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        ctx = {"job_posting": "J", "tailored_resume": "R", "cover_letter": "C"}
+        with patch("api._user_allowed_folder_ids", return_value={FOLDER}), \
+             patch("api.fetch_run_folder_context",
+                   side_effect=lambda fid, cfg, r, c: {**ctx, "cover_letter": "C" if c else ""}) as f:
+            got = self._post(authed_client, "optimize", {
+                "folder_id": FOLDER, "instruction": "x", "optimize_resume": "true", "optimize_cover_letter": "false"})
+        assert f.call_args.args[2:] == (True, False)
+        assert got["job_posting"] == "J" and got["tailored_resume"] == "R" and "cover_letter" not in got
+
+
+class TestFetchRunFolderContext:
+    def test_fetches_only_ticked_documents_and_jd(self, tmp_path):
+        files = [{"id": "1", "name": "Resume_X.docx"}, {"id": "2", "name": "Resume_X_ATS.docx"},
+                 {"id": "3", "name": "CoverLetter_X.docx"}]
+        cfg = apply.WorkflowConfig(progress=lambda m: None)
+        downloaded = []
+        with patch("apply._gdrive_service", return_value=MagicMock()), \
+             patch("apply._gdrive_list_files", return_value=files), \
+             patch("apply.get_gdrive_job_posting", return_value="JD"), \
+             patch("apply._gdrive_download_file", side_effect=lambda s, i: downloaded.append(i) or b"x"), \
+             patch("apply.extract_resume_text", return_value="TEXT"):
+            ctx = apply.fetch_run_folder_context(FOLDER, cfg, True, False)
+        assert downloaded == ["1"]
+        assert ctx == {"job_posting": "JD", "tailored_resume": "TEXT", "cover_letter": ""}
+
+    def test_drive_failure_returns_empty_context(self):
+        cfg = apply.WorkflowConfig(progress=lambda m: None)
+        with patch("apply._gdrive_service", side_effect=RuntimeError("no drive")):
+            ctx = apply.fetch_run_folder_context(FOLDER, cfg, True, True)
+        assert ctx == {"job_posting": "", "tailored_resume": "", "cover_letter": ""}
+
+
+def test_agents_page_minor_ui_fixes():
+    html = (Path(__file__).resolve().parent.parent / "frontend" / "agents.html").read_text()
+    assert "_aqSkipPreflight" in html                 # refinement chips skip the questions step
+    assert "async function preflightGate(agent, fields, anchorEl, placeBefore" in html
+    assert "jd_folder_id: _runJdFolderId" in html     # resume pre-flight sends the Drive JD folder
+    assert "optimize_resume: String(doResume)" in html
