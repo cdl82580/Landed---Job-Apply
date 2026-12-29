@@ -88,7 +88,7 @@
       contact: { email: '', phone: '', location: '', linkedin: '' },
       voice: { do: DEFAULT_DO.slice(), dont: DEFAULT_DONT.slice() },
       stories: [],
-      preferences: { open_to: '', target_roles: '', strongest_fit: '', not_interested_in: '' },
+      preferences: { open_to: '', work_arrangement: '', locations: '', max_travel: '', target_roles: '', strongest_fit: '', not_interested_in: '' },
       additional_notes: '',
     };
   }
@@ -169,6 +169,9 @@
 
     var prefLines = [];
     if (f.preferences.open_to) prefLines.push('- Open to: ' + f.preferences.open_to);
+    if (f.preferences.work_arrangement) prefLines.push('- Work arrangement: ' + f.preferences.work_arrangement);
+    if (f.preferences.locations) prefLines.push('- Acceptable locations: ' + f.preferences.locations);
+    if (f.preferences.max_travel) prefLines.push('- Max travel: ' + f.preferences.max_travel);
     if (f.preferences.target_roles) prefLines.push('- Target roles: ' + f.preferences.target_roles);
     if (f.preferences.strongest_fit) prefLines.push('- Strongest fit: ' + f.preferences.strongest_fit);
     if (f.preferences.not_interested_in) prefLines.push('- Not interested in: ' + f.preferences.not_interested_in);
@@ -259,7 +262,10 @@
           if (!bm) return;
           var label = bm[1].toLowerCase();
           var value = bm[2].trim();
-          if (label.indexOf('open') !== -1) fields.preferences.open_to = value;
+          if (label.indexOf('arrangement') !== -1) fields.preferences.work_arrangement = value;
+          else if (label.indexOf('location') !== -1) fields.preferences.locations = value;
+          else if (label.indexOf('travel') !== -1) fields.preferences.max_travel = value;
+          else if (label.indexOf('open') !== -1) fields.preferences.open_to = value;
           else if (label.indexOf('target') !== -1 || label.indexOf('role') !== -1) fields.preferences.target_roles = value;
           else if (label.indexOf('strongest') !== -1 || label.indexOf('fit') !== -1) fields.preferences.strongest_fit = value;
           else if (label.indexOf('not interested') !== -1 || label.indexOf('exclude') !== -1) fields.preferences.not_interested_in = value;
@@ -465,13 +471,22 @@
     wrap.appendChild(h('p', { class: 'pw-hint' }, 'What you’re looking for — helps the AI frame cover letters and know what to steer away from.'));
     [
       { key: 'open_to', label: 'Open to', placeholder: 'Remote or hybrid (based in Sterling, MA)' },
+      { key: 'work_arrangement', label: 'Work arrangement', select: ['Remote only', 'Remote or hybrid', 'Hybrid or on-site', 'On-site only', 'No preference'] },
+      { key: 'locations', label: 'Acceptable locations (hybrid/on-site)', placeholder: 'Greater Boston, MA; Worcester, MA' },
+      { key: 'max_travel', label: 'Max travel', placeholder: '20% (or: none, up to 10%, any)' },
       { key: 'target_roles', label: 'Target roles', placeholder: 'Solutions Engineer, Integration Engineer, TAM' },
       { key: 'strongest_fit', label: 'Strongest fit', placeholder: 'iPaaS, agentic AI, SaaS platforms' },
       { key: 'not_interested_in', label: 'Not interested in', placeholder: 'Pure sales roles, fully on-site positions' },
     ].forEach(function (fd) {
-      var input = h('input', { type: 'text', class: 'pw-input', placeholder: fd.placeholder });
+      var input;
+      if (fd.select) {
+        input = h('select', { class: 'pw-input' }, h('option', { value: '', text: 'Not specified' }));
+        fd.select.forEach(function (o) { input.appendChild(h('option', { value: o, text: o })); });
+      } else {
+        input = h('input', { type: 'text', class: 'pw-input', placeholder: fd.placeholder });
+      }
       input.value = state.fields.preferences[fd.key] || '';
-      input.addEventListener('input', function () { state.fields.preferences[fd.key] = input.value; ctx.emitChange(); });
+      input.addEventListener(fd.select ? 'change' : 'input', function () { state.fields.preferences[fd.key] = input.value; ctx.emitChange(); });
       wrap.appendChild(h('div', { class: 'pw-field' }, h('label', { text: fd.label }), input));
     });
     return wrap;

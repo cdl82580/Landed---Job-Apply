@@ -1993,7 +1993,9 @@ Return ONLY a JSON object with exactly these keys:
 }
 
 preference_flags: separate from the score. Check the JD against any work \
-preferences the candidate's profile states explicitly (remote/hybrid/onsite, \
+preferences the candidate's profile states explicitly (the Preferences section's \
+"Work arrangement", "Acceptable locations" and "Max travel" lines are firm \
+constraints; "Open to" is looser) (remote/hybrid/onsite, \
 acceptable locations, maximum travel %, and any other stated constraint such as \
 salary floor or excluded role/company types). Do NOT let preferences change the \
 four dimension scores or the overall score. Emit an entry only when the profile \
