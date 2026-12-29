@@ -694,7 +694,7 @@
           "request": {
             "method": "POST",
             "url": "{{base_url}}/api/applications/{{app_id}}/pipeline/jd",
-            "description": "Re-run the setup pipeline with a manually pasted job description — used when automatic extraction from the posting URL fails (e.g. LinkedIn or other login-walled postings). Saves the pasted text as `job_description.md` and re-scores. Returns 202 immediately with `{status: \"started\"}`; progress is streamed on `GET /api/applications/{app_id}/pipeline/stream`.",
+            "description": "Re-run the setup pipeline with a manually pasted job description — used when automatic extraction from the posting URL fails (e.g. LinkedIn or other login-walled postings). Saves the pasted text as `job_description.md`, infers application details from it (see `jd_details` on the application record) and re-scores. Returns 202 immediately with `{status: \"started\"}`; progress is streamed on `GET /api/applications/{app_id}/pipeline/stream`.",
             "header": [
               {
                 "key": "Content-Type",
@@ -893,7 +893,7 @@
           "request": {
             "method": "POST",
             "url": "{{base_url}}/api/run",
-            "description": "Start a resume generation run. Returns {run_id, machine_id}. Set fly-force-instance-id cookie to machine_id before opening the SSE stream to ensure the stream hits the same Fly.io machine.\n\n**JD source (mutually exclusive):**\n- `job_posting`: paste the full JD text directly\n- `jd_folder_id`: Google Drive folder ID — server loads `job_description.md` from the folder server-side (preferred when re-running from tracker)\n\nIf `app_id` is set and `job_posting` was pasted (not loaded via `jd_folder_id`), the server saves `job_description.md` to the run's Drive output folder and registers a `job_description` linked run on the application. Optional `clarifications` ({question: answer}) from POST /api/preflight are added to the agent prompt.",
+            "description": "Start a resume generation run. Returns {run_id, machine_id}. Set fly-force-instance-id cookie to machine_id before opening the SSE stream to ensure the stream hits the same Fly.io machine.\n\n**JD source (mutually exclusive):**\n- `job_posting`: paste the full JD text directly (when `app_id` is set the JD is saved as `job_description.md` and application details are inferred from it)\n- `jd_folder_id`: Google Drive folder ID — server loads `job_description.md` from the folder server-side (preferred when re-running from tracker)\n\nIf `app_id` is set and `job_posting` was pasted (not loaded via `jd_folder_id`), the server saves `job_description.md` to the run's Drive output folder and registers a `job_description` linked run on the application. Optional `clarifications` ({question: answer}) from POST /api/preflight are added to the agent prompt.",
             "header": [
               {
                 "key": "Content-Type",
@@ -1271,7 +1271,7 @@
                 "job_posting"
               ]
             },
-            "description": "Upsert job_description.md in a Drive folder. Deletes any existing copy first. Ownership verified.",
+            "description": "Upsert job_description.md in a Drive folder. Deletes any existing copy first. Ownership verified. When the JD is saved and the file belongs to a tracked application, details inferred from it (job source, location/remote, salary range, recruiter name/email) fill any blank fields on the application, and the full result is stored as `jd_details` (including the JD's role title; existing values are never overwritten).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"job_description\": \"# Job Title\\n\\nFull job description in markdown...\"\n}",

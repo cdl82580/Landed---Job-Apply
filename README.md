@@ -601,7 +601,7 @@ See `JobApply.postman_collection.json` for the full request/response reference.
 | POST | `/api/applications/{id}/score` | cookie | Run (or re-run) resume↔JD match scoring; persists result to record |
 | POST | `/api/applications/{id}/extract-jd` | cookie | Extract JD text from the app's posting URL via Claude |
 | POST | `/api/applications/{id}/setup-folder` | cookie | Create Drive folder + attempt JD capture in background; returns 202 immediately |
-| POST | `/api/applications/{id}/pipeline/jd` | cookie | Re-run the setup pipeline with a manually pasted JD, for when automatic extraction from the posting URL fails; returns 202 |
+| POST | `/api/applications/{id}/pipeline/jd` | cookie | Re-run the setup pipeline with a manually pasted JD, for when automatic extraction from the posting URL fails; also infers job source, location, salary and contact onto the application; returns 202 |
 | GET | `/api/applications/{id}/pipeline/stream` | cookie | SSE stream of setup-folder/pipeline-jd progress (Drive folder → JD capture → match scoring); 404 once evicted or never started |
 | GET | `/api/companies/search?q=` | — | Logo.dev company search — returns `name`, `domain`, `description`; logos constructed client-side via `img.logo.dev` |
 | GET | `/api/lookups/locations?q=` | cookie | City/place autocomplete (OpenStreetMap Nominatim) for the Resume Builder's location fields — returns `label`, `city`, `state`, `country`, `country_code` |
@@ -643,7 +643,7 @@ See `JobApply.postman_collection.json` for the full request/response reference.
 | GET | `/api/agent-runs` | cookie | List structured agent run records for the current user (type, status, timing, Drive links) |
 | GET | `/api/gdrive/runs` | cookie | List Drive run folders |
 | GET | `/api/gdrive/runs/{folder_id}/job_posting` | cookie | Fetch saved JD from Drive — prefers `job_description.md`, falls back to `job_posting.txt`; ownership verified via Tigris app records |
-| PUT | `/api/gdrive/runs/{folder_id}/job_posting` | cookie | Upsert `job_description.md` in Drive folder |
+| PUT | `/api/gdrive/runs/{folder_id}/job_posting` | cookie | Upsert `job_description.md` in Drive folder; infers job source, location, salary and contact onto the linked application |
 | GET | `/api/runs` | cookie | List local run folders by user |
 | GET | `/api/runs/{folder}/job_posting` | cookie | Fetch saved JD from local run folder |
 | GET | `/api/config/model` | cookie | Get active Claude model |
