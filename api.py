@@ -1748,6 +1748,7 @@ class RunRequest(BaseModel):
     app_id: str | None = None   # optional: link to application tracker record
     domain: str | None = None   # optional: company domain, if already known (skips Brandfetch name search)
     jd_folder_id: str | None = None  # load JD from this Drive folder instead of job_posting
+    clarifications: dict[str, str] | None = None  # pre-flight answers
 
 class PrepRequest(BaseModel):
     job_posting: str
@@ -1762,6 +1763,7 @@ class PrepRequest(BaseModel):
     model: str | None = None
     app_id: str | None = None   # optional: link to application tracker record
     domain: str | None = None   # optional: company domain, if already known (skips Brandfetch name search)
+    clarifications: dict[str, str] | None = None  # pre-flight answers
 
 class AQRequest(BaseModel):
     question: str
@@ -1772,6 +1774,7 @@ class AQRequest(BaseModel):
     char_limit: int | None = None
     app_id: str | None = None
     model: str | None = None
+    clarifications: dict[str, str] | None = None  # pre-flight answers
 
 
 class AQClarifyRequest(BaseModel):
@@ -1790,6 +1793,7 @@ class ThankYouRequest(BaseModel):
     tone: str = "professional"
     app_id: str | None = None
     model: str | None = None
+    clarifications: dict[str, str] | None = None  # pre-flight answers
 
 class OptimizeRequest(BaseModel):
     app_id: str                 # application tracker record owning the run
@@ -1800,6 +1804,7 @@ class OptimizeRequest(BaseModel):
     optimize_resume: bool = True
     optimize_cover_letter: bool = True
     model: str | None = None
+    clarifications: dict[str, str] | None = None  # pre-flight answers
 
 class ResumeBuilderJob(BaseModel):
     company: str
@@ -2623,6 +2628,7 @@ async def create_run(req: RunRequest, request: Request, response: Response):
             profile_text=profile_text[:_MAX_PROFILE_TEXT_LEN],
             user_id=user_id,
             user_label=user_data["email"],
+            clarifications=req.clarifications,
         )
         job_posting = req.job_posting
         if req.jd_folder_id and not job_posting:
@@ -2936,6 +2942,7 @@ async def create_prep(req: PrepRequest, request: Request, response: Response):
             interview_time=req.interview_time or "",
             location=req.location or "",
             domain=req.domain or _get_app_domain(user_id, req.app_id),
+            clarifications=req.clarifications,
             model=req.model or _get_active_model(),
             progress=progress,
             master_resume=resume_path,
@@ -3300,6 +3307,7 @@ async def create_thankyou(req: ThankYouRequest, request: Request, response: Resp
             interviewer=req.interviewer or "",
             topics=req.topics or "",
             tone=req.tone,
+            clarifications=req.clarifications,
             model=req.model or _get_active_model(),
             progress=progress,
             master_resume=resume_path,
@@ -3473,6 +3481,7 @@ async def create_optimize(req: OptimizeRequest, request: Request, response: Resp
             role=req.role,
             optimize_resume=req.optimize_resume,
             optimize_cover_letter=req.optimize_cover_letter,
+            clarifications=req.clarifications,
             model=req.model or _get_active_model(),
             progress=progress,
             user_id=user_id,

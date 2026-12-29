@@ -100,6 +100,7 @@ class WorkflowConfig:
     # CLI runs leave these None (outputs go to output/ directly).
     user_id:       str | None             = None   # UUID, used for local path
     user_label:    str | None             = None   # email, used for Drive folder name
+    clarifications: dict | None           = None   # pre-flight Q -> A
 
 
 @dataclass
@@ -130,6 +131,7 @@ class InterviewPrepConfig:
     interview_time: str                   = ""
     location:       str                   = ""
     domain:         str                   = ""
+    clarifications: dict | None           = None
 
 
 @dataclass
@@ -178,6 +180,7 @@ class ThankYouConfig:
     interviewer:    str                    = ""
     topics:         str                    = ""
     tone:           str                    = "professional"
+    clarifications: dict | None            = None
     model:          str                    = DEFAULT_MODEL
     progress:       Callable[[str], None]  = field(default=print)
     profile_text:   str | None             = None
@@ -205,6 +208,7 @@ class OptimizeConfig:
     role:                  str
     optimize_resume:       bool                   = True
     optimize_cover_letter: bool                   = True
+    clarifications:        dict | None            = None
     model:                 str                    = DEFAULT_MODEL
     progress:              Callable[[str], None]  = field(default=print)
     user_id:               str | None             = None
@@ -595,7 +599,7 @@ Profile Guide:
 ---
 
 Company: {company}
-Role: {role}
+Role: {role}{format_clarifications(config.clarifications)}
 
 Jobs on this resume (read-only context for the field ids below):
 {jobs_legend}
@@ -2579,7 +2583,7 @@ Company: {company}
 Role: {role}
 Interviewer: {interviewer}
 Interview Round: {config.round_type}
-Focus / Slant: {focus_note}
+Focus / Slant: {focus_note}{format_clarifications(config.clarifications)}
 
 This is a working document the candidate will skim right before the call — concise,
 not comprehensive. It must fit in 2 pages max. WORD LIMITS ARE HARD CONSTRAINTS.
@@ -2839,11 +2843,7 @@ def generate_app_question_answer(config: AppQuestionConfig) -> AppQuestionResult
             f"application form."
         )
 
-    clarification_context = ""
-    if config.clarifications:
-        clarification_context = "\n\nThe candidate provided these additional details:\n"
-        for q, a in config.clarifications.items():
-            clarification_context += f"- Q: {q}\n  A: {a}\n"
+    clarification_context = format_clarifications(config.clarifications)
 
     prompt = f"""Job Description:
 ---
@@ -3024,7 +3024,7 @@ Candidate Profile & Voice Guide:
 {profile[:4000]}
 ---
 
-Interview Round: {config.round_type}{interviewer_note}{topics_note}
+Interview Round: {config.round_type}{interviewer_note}{topics_note}{format_clarifications(config.clarifications)}
 
 Tone: {tone_note}
 
@@ -3144,6 +3144,27 @@ const fs = require("fs");
   const buf = await Packer.toBuffer(doc);
   fs.writeFileSync("{str(output_path).replace(chr(92), '/')}", buf);
 }})();"""
+
+
+_MAX_CLARIFICATIONS = 4
+_MAX_CLARIFICATION_ANSWER_LEN = 1000
+
+
+def format_clarifications(clarifications: dict | None) -> str:
+    """Prompt block for pre-flight answers; "" when nothing usable."""
+    if not clarifications:
+        return ""
+    items = []
+    for q, a in clarifications.items():
+        q, a = str(q).strip(), str(a).strip()
+        if q and a:
+            items.append((q, a[:_MAX_CLARIFICATION_ANSWER_LEN]))
+    if not items:
+        return ""
+    block = "\n\nThe candidate provided these additional details:\n"
+    for q, a in items[:_MAX_CLARIFICATIONS]:
+        block += f"- Q: {q}\n  A: {a}\n"
+    return block
 
 
 def _parse_claude_json(raw: str) -> dict:
@@ -3438,7 +3459,8 @@ def optimize_run(config: OptimizeConfig) -> OptimizeResult:
             raw = claude(
                 _OPTIMIZE_RESUME_SYSTEM,
                 f"{jd_block}"
-                f"User instruction:\n---\n{config.instruction}\n---\n\n"
+                f"User instruction:\n---\n{config.instruction}\n---"
+                f"{format_clarifications(config.clarifications)}\n\n"
                 f"Jobs legend (read-only context for the field ids):\n{jobs_legend}\n\n"
                 f"Editable fields (field id -> current text):\n"
                 f"{json.dumps(field_map, indent=2)}",
@@ -3564,7 +3586,8 @@ def optimize_run(config: OptimizeConfig) -> OptimizeResult:
                 _OPTIMIZE_COVER_SYSTEM,
                 f"{jd_block}"
                 f"Company: {config.company}\nRole: {config.role}\n\n"
-                f"User instruction:\n---\n{config.instruction}\n---\n\n"
+                f"User instruction:\n---\n{config.instruction}\n---"
+                f"{format_clarifications(config.clarifications)}\n\n"
                 f"Current cover letter body paragraphs:\n---\n{current}\n---",
                 max_tokens=8000,
                 config=wfc,
