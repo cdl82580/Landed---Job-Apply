@@ -434,7 +434,7 @@ const KB = {
   <tr><td><strong>Interview Prep</strong></td><td>2-page interview prep reference DOCX</td><td>Interview Prep</td><td><code>/prep</code></td><td><code>prep</code></td></tr>
   <tr><td><strong>Thank You Email</strong></td><td>Post-interview thank-you email + DOCX</td><td>Thank You Email</td><td><code>/thankyou</code></td><td><code>thankyou</code></td></tr>
   <tr><td><strong>Optimize</strong></td><td>In-place revision of an existing run's resume/cover letter from a freeform instruction</td><td>Optimize</td><td><code>/optimize</code></td><td><code>optimize</code></td></tr>
-  <tr><td><strong>Rescore</strong> (Match Scoring)</td><td>Resume↔JD fit score (0–100), category, and per-dimension breakdown</td><td>Tracker row → Score/Rescore button</td><td><code>/rescore</code></td><td><code>rescore</code></td></tr>
+  <tr><td><strong>Rescore</strong> (Match Scoring)</td><td>Resume↔JD fit score (0–100), category, per-dimension breakdown, and warnings where the posting conflicts with your stated work preferences</td><td>Tracker row → Score/Rescore button</td><td><code>/rescore</code></td><td><code>rescore</code></td></tr>
 </table>
 
 <h2>Where Each One Lives</h2>
@@ -1271,7 +1271,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 <p><strong>If JD extraction fails</strong> (common for LinkedIn and other login-walled postings), the modal reveals a paste box right there — drop in the job description text and hit "Save &amp; continue" to finish the pipeline manually. You can also close the modal and let it keep running in the background ("Continue in background").</p>
 
 <h2>Score / Rescore</h2>
-<p>The Match column doubles as the scoring control — a badge shows the score and category (or "Not scored"), with a Score/Rescore button next to it. If you click it before a JD exists, it automatically runs the Drive-folder-and-JD-capture flow first, then scores.</p>
+<p>The Match column doubles as the scoring control — a badge shows the score and category (or "Not scored"), with a Score/Rescore button next to it. If you click it before a JD exists, it automatically runs the Drive-folder-and-JD-capture flow first, then scores. A ⚠ on the badge means the posting conflicts with a work preference in your profile (remote, location, travel) — hover the badge for details. It never changes the score.</p>
 
 <h2>What's Not Here</h2>
 <p>No CSV export and no bulk actions on this page today — those exist for admins on the equivalent Applications tab in <a href="#" data-kb-link="admin-dashboard">the Admin Dashboard</a>, but not here. Calendar events aren't shown in this drawer either — interviews and deadlines linked to an application live on the separate <a href="#" data-kb-link="wf-calendar">Calendar</a> page.</p>
@@ -1336,7 +1336,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
   <li><strong>Contact</strong> — email (prefilled from your account), phone, location, LinkedIn</li>
   <li><strong>Voice &amp; Tone</strong> — a DO list and a DON'T list of writing rules, prefilled with sensible defaults you can edit or extend</li>
   <li><strong>Key Stories</strong> — repeatable cards: a title plus "what did you build/ship/deliver, and what was the measurable outcome?"</li>
-  <li><strong>Preferences</strong> — open to, target roles, strongest fit, not interested in</li>
+  <li><strong>Preferences</strong> — open to, work arrangement (Remote only / Remote or hybrid / Hybrid or on-site / On-site only / No preference), acceptable locations for hybrid or on-site roles, max travel (for example 20%), target roles, strongest fit, not interested in. Match scoring checks job postings against work arrangement, locations and max travel</li>
   <li><strong>Review</strong> — a rendered preview of the full guide before you save</li>
 </ol>
 <p>Step dots at the top jump directly to any step; Back/Next move sequentially.</p>
@@ -1802,7 +1802,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 
 <h2>/rescore</h2>
 <p>Re-scores how well your resume matches a specific application's job posting. Useful after running <code>/optimize</code> or uploading a new resume to see if the match improved.</p>
-<p>Select an application from the list — the application must have a linked job description (either from the posting URL or a saved <code>job_description.md</code> in Drive). Returns the score (0–100), category (strong / good / fair / weak), and a one-line summary.</p>
+<p>Select an application from the list — the application must have a linked job description (either from the posting URL or a saved <code>job_description.md</code> in Drive). Returns the score (0–100), category (strong / good / fair / weak), and a one-line summary. If the posting conflicts with a work preference in your profile (remote, location, travel), a warning line is added below the summary.</p>
 
 <h2>/runs</h2>
 <p>Lists your 10 most recent Drive run folders — company, role, date, and a link to the folder. Quick way to find output files without opening the web app or Drive.</p>
@@ -1967,7 +1967,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 <p>Refines the documents from an existing agent run based on a freeform instruction. Automatically uses the most recent linked Drive run folder for the selected application.</p>
 
 <h2>rescore</h2>
-<p>Re-scores how well your resume matches a specific application's job posting — returns the score (0–100), category, and a one-line summary.</p>
+<p>Re-scores how well your resume matches a specific application's job posting — returns the score (0–100), category, and a one-line summary, plus a warning line for any conflict with your stated work preferences.</p>
 
 <h2>runs</h2>
 <p>Lists your most recent Drive run folders — company, role, date, and a link to the folder.</p>
@@ -2172,7 +2172,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
       readTime: '2 min',
       body: `
 <h2>What It Is</h2>
-<p>Each application in the tracker can be scored for how well your current resume matches the job description. Claude reads both documents and returns a <strong>0–100 fit score</strong> with a category badge and a per-dimension breakdown.</p>
+<p>Each application in the tracker can be scored for how well your current resume matches the job description. Claude reads both documents and returns a <strong>0–100 fit score</strong> with a category badge, a per-dimension breakdown, and warnings for any conflict with your stated work preferences.</p>
 
 <h2>Score Categories</h2>
 <ul>
@@ -2181,6 +2181,14 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
   <li><strong>Stretch (40–59)</strong> — meaningful gaps; would require strong framing</li>
   <li><strong>Long Shot (&lt;40)</strong> — significant mismatch; worth reconsidering</li>
 </ul>
+
+<h2>Preference Warnings</h2>
+<p>The score measures skills, role type, seniority and differentiators — it does <strong>not</strong> change based on your work preferences. Instead, Claude also checks the posting against the work preferences in your Profile &amp; Voice Guide and lists anything that conflicts:</p>
+<ul>
+  <li><strong>Mismatch</strong> — the posting clearly conflicts with something you stated (for example you chose <em>Remote only</em> and the role is on-site, or the role needs 40% travel and your max is 20%)</li>
+  <li><strong>Unclear</strong> — you stated a preference but the posting doesn't say (for example no travel requirement is mentioned)</li>
+</ul>
+<p>Warnings appear as a ⚠ on the tracker badge (hover for details), under the score during application setup, and in the <code>/rescore</code> reply in Slack and Teams. Preferences you haven't set are never flagged. To get the most precise checks, set <strong>Work arrangement</strong>, <strong>Acceptable locations</strong> and <strong>Max travel</strong> in the Preferences step of your profile wizard — free-text preferences like "open to occasional travel" can only be flagged loosely.</p>
 
 <h2>How to Score</h2>
 <p>In the tracker, click the score cell on any application row (or the <strong>Rescore</strong> button on the detail view). The application must have a job description saved — either from a prior run or by using <em>Extract JD from URL</em>. The score is persisted to the application record after each run.</p>
