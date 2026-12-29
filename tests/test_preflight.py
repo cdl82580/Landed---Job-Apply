@@ -156,3 +156,60 @@ class TestGeneratePreflightQuestions:
         import pytest
         with pytest.raises(ValueError):
             _gen("nope", {"questions": []})
+
+
+# ---------------------------------------------------------------------------
+# POST /api/preflight
+# ---------------------------------------------------------------------------
+import time
+
+QS = [{"id": "q1", "text": "Which story?", "choices": None}]
+PF_BODY = {"agent": "resume", "fields": {"job_posting": JD, "company": "Acme", "role": "SE"}}
+
+
+class TestPreflightEndpoint:
+    def test_requires_auth(self, client):
+        assert client.post("/api/preflight", json=PF_BODY).status_code == 401
+
+    def test_unknown_agent_422(self, authed_client):
+        r = authed_client.post("/api/preflight", json={**PF_BODY, "agent": "nope"})
+        assert r.status_code == 422
+
+    def test_admin_forbidden(self, admin_client, admin_record):
+        _seed_user_with_resume(admin_record)
+        assert admin_client.post("/api/preflight", json=PF_BODY).status_code == 403
+
+    def test_returns_questions(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        with patch("api.generate_preflight_questions", return_value=QS) as g:
+            r = authed_client.post("/api/preflight", json=PF_BODY)
+        assert r.status_code == 200
+        assert r.json() == {"questions": QS}
+        assert g.call_args.args[0] == "resume"
+        assert g.call_args.args[1]["company"] == "Acme"
+
+    def test_exception_returns_empty(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        with patch("api.generate_preflight_questions", side_effect=RuntimeError("boom")):
+            r = authed_client.post("/api/preflight", json=PF_BODY)
+        assert r.status_code == 200 and r.json() == {"questions": []}
+
+    def test_timeout_returns_empty(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        with patch("api.generate_preflight_questions", side_effect=lambda *a, **k: time.sleep(0.5) or QS), \
+             patch("api._PREFLIGHT_TIMEOUT_S", 0.05):
+            r = authed_client.post("/api/preflight", json=PF_BODY)
+        assert r.status_code == 200 and r.json() == {"questions": []}
+
+    def test_missing_resume_returns_empty(self, authed_client):
+        with patch("api.generate_preflight_questions", return_value=QS) as g:
+            r = authed_client.post("/api/preflight", json=PF_BODY)
+        assert r.status_code == 200 and r.json() == {"questions": []}
+        g.assert_not_called()
+
+    def test_empty_job_posting_ok(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        with patch("api.generate_preflight_questions", return_value=QS) as g:
+            r = authed_client.post("/api/preflight", json={"agent": "optimize", "fields": {"instruction": "tighten"}})
+        assert r.status_code == 200 and r.json() == {"questions": QS}
+        assert g.call_args.args[1] == {"instruction": "tighten"}

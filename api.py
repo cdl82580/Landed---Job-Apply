@@ -131,6 +131,7 @@ try:
         DEFAULT_MODEL,
         MASTER_RESUME,
         OUTPUT_DIR,
+        PREFLIGHT_AGENTS,
         PROFILE_FILE,
         ROUND_TYPES,
         AppQuestionConfig,
@@ -145,6 +146,7 @@ try:
         extract_resume_text,
         generate_app_question_answer,
         generate_interview_prep,
+        generate_preflight_questions,
         optimize_run,
         claude,
         get_gdrive_job_posting,
@@ -1777,6 +1779,12 @@ class AQRequest(BaseModel):
     clarifications: dict[str, str] | None = None  # pre-flight answers
 
 
+class PreflightRequest(BaseModel):
+    agent: str
+    fields: dict[str, str] = {}
+    model: str | None = None
+
+
 class AQClarifyRequest(BaseModel):
     answers: dict[str, str]
 
@@ -2573,6 +2581,58 @@ async def set_model(request: Request):
 async def list_models(request: Request):
     _require_admin(request)
     return {"models": sorted(_ALLOWED_MODELS), "active": _get_active_model()}
+
+
+# ---------------------------------------------------------------------------
+# Pre-flight clarifying questions
+# ---------------------------------------------------------------------------
+
+_PREFLIGHT_TIMEOUT_S = 15
+_MAX_PREFLIGHT_FIELD_LEN = 8000
+
+
+@app.post("/api/preflight")
+async def preflight(req: PreflightRequest, request: Request):
+    """Return 0-4 clarifying questions for an agent. Never fails a run: any
+    problem (missing inputs, model error, timeout) yields an empty list."""
+    user_data = _require_user(request)
+    if user_data.get("role") == "admin":
+        raise HTTPException(403, "Admin accounts cannot create runs")
+    if req.agent not in PREFLIGHT_AGENTS:
+        raise HTTPException(422, f"agent must be one of: {', '.join(sorted(PREFLIGHT_AGENTS))}")
+    user_id = user_data["user_id"]
+
+    resume_bytes = storage.get_resume(user_id)
+    profile_text = storage.get_profile(user_id)
+    if not resume_bytes or resume_bytes[:4] != b"PK\x03\x04" or not profile_text:
+        return {"questions": []}
+
+    fields = {k: str(v)[:_MAX_PREFLIGHT_FIELD_LEN] for k, v in req.fields.items()}
+
+    def _generate() -> list[dict]:
+        tmp = tempfile.NamedTemporaryFile(suffix=".docx", delete=False, dir="/tmp")
+        tmp.write(resume_bytes)
+        tmp.close()
+        try:
+            config = WorkflowConfig(
+                model=req.model or _get_active_model(),
+                progress=lambda _msg: None,
+                master_resume=Path(tmp.name),
+                profile_text=profile_text[:_MAX_PROFILE_TEXT_LEN],
+                user_id=user_id,
+                user_label=user_data["email"],
+            )
+            return generate_preflight_questions(req.agent, fields, config)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+    loop = asyncio.get_running_loop()
+    try:
+        questions = await asyncio.wait_for(loop.run_in_executor(None, _generate), _PREFLIGHT_TIMEOUT_S)
+    except Exception:
+        logger.warning("Pre-flight failed for agent %s", req.agent, exc_info=True)
+        questions = []
+    return {"questions": questions}
 
 
 # ---------------------------------------------------------------------------
