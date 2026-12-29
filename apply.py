@@ -1992,19 +1992,32 @@ Return ONLY a JSON object with exactly these keys:
   ]
 }
 
-preference_flags: Check the JD against any work preferences the candidate's \
-profile states explicitly (the Preferences section's "Work arrangement", \
-"Acceptable locations" and "Max travel" lines are firm constraints; "Open to" is \
-looser), plus any other stated constraint such as salary floor or excluded \
-role/company types. Do NOT let preferences change the four dimension scores or \
-your overall score — the application caps the score itself when a mismatch is \
-flagged. Emit an entry only when the profile \
-states a preference on that topic: status "mismatch" when the JD clearly \
-conflicts with it (e.g. onsite or hybrid in a city outside the candidate's area \
-when they want remote-only; 40% travel when their limit is 20%), "unknown" when \
-the JD is silent or ambiguous on a stated preference. Omit topics that match or \
-that the profile doesn't mention. Use [] if there is nothing to flag. Keep each \
-string under 120 characters.
+preference_flags: compare the JD with the work preferences the candidate's \
+profile states. The Preferences section's "Work arrangement", "Acceptable \
+locations" and "Max travel" lines are firm constraints; "Open to" is the same \
+idea stated loosely; also honor any other stated constraint (salary floor, \
+excluded role/company types). Score the four dimensions and the overall score \
+as if these preferences did not exist — a perfect skills fit can still be \
+flagged, and the application applies its own cap when a mismatch is flagged.
+
+Emit an entry only for a topic the profile states a preference on. Use status \
+"mismatch" whenever the JD's evidence conflicts with the preference, even if the \
+JD never uses the exact word:
+- arrangement: the candidate wants remote-only and the role is hybrid, onsite or \
+in-office; or the candidate wants remote or hybrid and the role is fully onsite. \
+Evidence of onsite includes an explicit onsite/in-office requirement, a fixed \
+on-site schedule or hours, a required office or city to report to, or required \
+relocation. A role listed as "Remote" with no office requirement matches.
+- location: the role requires being at an office (not remote) in a place outside \
+the candidate's acceptable locations, or outside a commutable distance from \
+their stated home location when no locations are listed.
+- travel: the JD states a travel percentage above the candidate's maximum.
+Use "unknown" only when the JD says nothing at all on that topic (for example no \
+mention of location, schedule or remote status, or travel is required but no \
+amount is given and the candidate has a numeric limit). Do not use "unknown" \
+just because the JD implies rather than states the conflict. Omit topics that \
+match or that the profile doesn't mention. Use [] if there is nothing to flag. \
+Keep each string under 120 characters.
 
 Write the rationale in your own words — do not quote phrases verbatim out of the \
 job posting or resume. If you must reference exact wording, escape any double \
