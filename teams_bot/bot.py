@@ -2311,7 +2311,9 @@ class JobApplyBot(ActivityHandler):
             score = result.get("score", "?")
             category = str(result.get("category", "?"))
             rationale = result.get("rationale", "")
-            emoji = "\U0001f7e2" if category == "strong" else ("\U0001f7e1" if category == "good" else "\U0001f534")
+            tier = category.lower()
+            emoji = ("\U0001f7e2" if tier.startswith("strong") else "\U0001f7e1" if tier.startswith("good")
+                     else "\U0001f7e0" if tier.startswith("stretch") else "\U0001f534")
 
             subtitle_text = {
                 "type": "TextBlock", "text": f"{company} — {role}",
@@ -2336,7 +2338,7 @@ class JobApplyBot(ActivityHandler):
                     "type": "FactSet", "spacing": "Medium",
                     "facts": [
                         {"title": "Score", "value": f"{score}/100"},
-                        {"title": "Category", "value": category.capitalize()},
+                        {"title": "Category", "value": category[:1].upper() + category[1:]},
                     ],
                 },
             ]

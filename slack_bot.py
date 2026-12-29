@@ -2510,11 +2510,13 @@ def rescore_view_submit(ack, body, client, view):
         score     = result.get("score", "?")
         category  = result.get("category", "?")
         rationale = result.get("rationale", "")
-        emoji     = ":large_green_circle:" if category == "strong" else (
-                    ":large_yellow_circle:" if category == "good" else ":red_circle:")
+        tier      = str(category).lower()
+        emoji     = (":large_green_circle:" if tier.startswith("strong") else
+                     ":large_yellow_circle:" if tier.startswith("good") else
+                     ":large_orange_circle:" if tier.startswith("stretch") else ":red_circle:")
 
         blocks = _fields_blocks(
-            f"{emoji} Match Score", [("Score", f"{score}/100"), ("Category", str(category).capitalize())],
+            f"{emoji} Match Score", [("Score", f"{score}/100"), ("Category", str(category)[:1].upper() + str(category)[1:])],
         )
         logo_el = _logo_element(record.get("domain", ""), alt_text=company)
         subtitle = ([logo_el] if logo_el else []) + [{"type": "mrkdwn", "text": f"{company} — {role}"}]
