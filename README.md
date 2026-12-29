@@ -15,7 +15,7 @@ Includes a full-featured application tracker, calendar, admin dashboard, webhook
 - **Tailored resume** — styled DOCX with brand colors, targeted bullets, competency grid; edits are applied by field (tagline, each Professional Summary paragraph or bullet — the master's paragraph/bullet/hybrid structure is preserved, bold lead-ins (e.g. "**Impact:** …") are round-tripped as `**…**` markers and rebuilt as separate bold/normal runs, and no summary is added if the master has none — each competency cell, each job's title/bullets) derived from that user's own master resume, not a fixed set of employer names or a fixed competency-grid shape — works with whatever jobs/bullets/cells their resume actually has, including resumes built through the Master Resume Builder wizard
 - **ATS resume** — plain single-column DOCX, no tables or text boxes, parser-safe; content — including the candidate's own name and contact line — is parsed verbatim from the tailored styled resume's XML (`scripts/gen_ats_from_styled.py`) rather than generated separately, so the two documents can't drift out of sync and never show a different user's identity
 - **Cover letter** — voice-matched DOCX tailored to the role and hiring manager; signed with the candidate's own name and contact line, read from their resume header
-- **Application Questions** — answer freeform application questions (e.g. "Describe a time you led a cross-functional team") using tailored resume, JD, and profile context; tone selector (professional/conversational/technical/concise), optional character limit, two-phase clarification flow (agent can ask follow-ups before answering), editable answer with copy-to-clipboard and refinement chips
+- **Application Questions** — answer freeform application questions (e.g. "Describe a time you led a cross-functional team") using tailored resume, JD, and profile context; tone selector (professional/conversational/technical/concise), optional character limit, pre-run clarifying questions, editable answer with copy-to-clipboard and refinement chips
 - **Thank You Email** — post-interview thank-you email generator with app picker, round/tone selectors, optional interviewer name and key topics discussed; outputs editable email with subject line, copy-to-clipboard, DOCX download, and Google Drive upload
 - **Interview Prep** — single-column, 2-page flowing DOCX (0.5" margins) with 6 numbered sections separated by rules: elevator pitch (~45-second spoken script + delivery/adapt-live notes), role & company snapshot (role, size/funding, leadership, stack, "how to read this company"), your story mapped to the company's own stated pillars/priorities, likely Q&A (ending on the single hardest/most probing question), smart questions to ask, and before-the-interview prep actions. Content is calibrated internally to the round type and focus/slant. Header shows the company logo (via logo.dev — same source used for logos everywhere else in the app, and it renders a light-on-dark card so a company whose only mark is a light/white logo still shows up against the doc's white background), interviewer(s) — one per line, freeform (name/role/LinkedIn, etc.) — and a Date · Time · Location logistics line, each part shown only if provided. Any `http(s)://` or `www.` URL anywhere in the header (LinkedIn profile, video-call link) is automatically rendered as a real clickable hyperlink, not plain text. Headers and dividers are tinted with the company's brand colors (primary + a real secondary accent, both via Brandfetch, falling back to the app's default navy/teal; a color too light to read as text against the white page is automatically darkened, preserving hue, before use — same safeguard applies to the resume and cover letter's brand-colored text). When the run is tied to a tracked application (`app_id`), Brandfetch is queried using that application's already-resolved domain rather than a fuzzy company-name search — a name search can match the wrong company entirely for a common/ambiguous name. Proof points restricted to roles/projects within the last 10 years, per the dates in the user's own resume — no hardcoded employer list.
 - **Humanizer prompts** — each text-producing agent has a tailored humanizer directive: Voice Builder (resume/cover letter), Natural Flow Editor (interview prep), AI Pattern Remover (optimize resume), Human Rewrite (optimize cover letter), Authenticity Check (application questions), Voice Builder (thank you email)
@@ -170,7 +170,7 @@ a first-time setup flow, not something you'd run mid-conversation in a bot:
 |---|---|---|---|---|---|
 | **Master Resume Builder** | A brand-new master resume DOCX from a guided Q&A wizard, saved as your live master resume | Build Master Resume | — | — | `POST /api/resume-builder` |
 | **Resume + ATS + Cover Letter** | Tailored resume DOCX, ATS-safe resume DOCX, cover letter DOCX | Generate | `/apply` | `apply` | `POST /api/run` |
-| **Application Questions** | Answer to a freeform application question, with clarification follow-ups | Application Questions | `/aq` | `aq` | `POST /api/aq` |
+| **Application Questions** | Answer to a freeform application question, with optional pre-run clarifying questions | Application Questions | `/aq` | `aq` | `POST /api/aq` |
 | **Interview Prep** | 2-page interview prep reference DOCX | Interview Prep | `/prep` | `prep` | `POST /api/prep` |
 | **Thank You Email** | Post-interview thank-you email + DOCX | Thank You Email | `/thankyou` | `thankyou` | `POST /api/thankyou` |
 | **Optimize** | In-place revision of an existing run's resume/cover letter from a freeform instruction | Optimize | `/optimize` | `optimize` | `POST /api/optimize` |
@@ -277,7 +277,7 @@ job-apply/
 ### Application Questions
 - Select an existing tracker application — requires a saved `job_description.md` in the app's Drive folder
 - Paste the question from the application form, choose a tone, and optionally set a character limit
-- The agent may ask clarifying questions before generating (e.g., "Which project should I highlight?") — answer them and it refines
+- Before it runs, you may be asked a few clarifying questions (e.g., "Which project should I highlight?") — answer, or choose Run without questions
 - Output: editable answer with live character count, copy to clipboard, and follow-up refinement chips
 
 ### Interview Prep
@@ -602,7 +602,8 @@ See `JobApply.postman_collection.json` for the full request/response reference.
 | GET | `/api/resume-builder/{id}/stream` | cookie | SSE progress stream (`done` event includes `files.resume`) |
 | GET | `/api/resume-builder/{id}/status` | cookie | Poll resume-builder run status |
 | GET | `/api/resume-builder/{id}/files/{name}` | cookie | Download the generated master resume DOCX |
-| POST | `/api/run` | cookie | Start resume generation run → returns `{run_id, machine_id}`; accepts `jd_folder_id` to load JD server-side from Drive |
+| POST | `/api/preflight` | cookie | Ask 0-4 clarifying questions before a run: body `{agent: resume\|prep\|thankyou\|optimize\|aq, fields}` → `{questions: [{id, text, choices}]}`; never errors (empty list on any failure or after 15s). Send the answers as `clarifications` (`{question: answer}`) on the run request |
+| POST | `/api/run` | cookie | Start resume generation run → returns `{run_id, machine_id}`; accepts `jd_folder_id` to load JD server-side from Drive and optional `clarifications` |
 | GET | `/api/run/{id}/stream` | cookie | SSE progress stream (`done` event includes `replacements_warning` if < 70% XML edits succeeded) |
 | GET | `/api/run/{id}/status` | cookie | Poll run status |
 | GET | `/api/run/{id}/files/{name}` | cookie | Download output file |
@@ -610,9 +611,9 @@ See `JobApply.postman_collection.json` for the full request/response reference.
 | GET | `/api/prep/{id}/stream` | cookie | SSE prep progress stream |
 | GET | `/api/prep/{id}/status` | cookie | Poll prep status |
 | GET | `/api/prep/{id}/files/{name}` | cookie | Download prep DOCX |
-| POST | `/api/aq` | cookie | Start application question run → returns `{aq_id, machine_id}`; agent may emit `clarification` SSE event |
-| POST | `/api/aq/{id}/clarify` | cookie | Submit clarification answers to unblock a paused AQ run |
-| GET | `/api/aq/{id}/stream` | cookie | SSE stream: `progress`, `clarification`, `done` (answer + char_count + follow_ups), `error` |
+| POST | `/api/aq` | cookie | Start application question run → returns `{aq_id, machine_id}`; accepts optional `clarifications` |
+| POST | `/api/aq/{id}/clarify` | cookie | Deprecated — AQ no longer pauses for clarification; use `/api/preflight` before starting |
+| GET | `/api/aq/{id}/stream` | cookie | SSE stream: `progress`, `done` (answer + char_count + follow_ups), `error` |
 | GET | `/api/aq/{id}/status` | cookie | Poll AQ status |
 | POST | `/api/thankyou` | cookie | Start thank-you email run → returns `{ty_id, machine_id}` |
 | GET | `/api/thankyou/{id}/stream` | cookie | SSE stream: `progress`, `done` (email_text + subject + files), `error` |

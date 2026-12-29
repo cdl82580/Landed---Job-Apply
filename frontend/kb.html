@@ -430,7 +430,7 @@ const KB = {
   <tr><th>Agent</th><th>What it produces</th><th>Web (Agent tab)</th><th>Slack</th><th>Teams</th></tr>
   <tr><td><strong>Master Resume Builder</strong></td><td>A brand-new <code>master.docx</code>, built from structured job/education input instead of an existing resume</td><td>Build Master Resume</td><td>—</td><td>—</td></tr>
   <tr><td><strong>Resume + ATS + Cover Letter</strong></td><td>Tailored resume DOCX, ATS-safe resume DOCX, cover letter DOCX</td><td>Generate</td><td><code>/apply</code></td><td><code>apply</code></td></tr>
-  <tr><td><strong>Application Questions</strong></td><td>Answer to a freeform application question, with clarification follow-ups</td><td>Application Questions</td><td><code>/aq</code></td><td><code>aq</code></td></tr>
+  <tr><td><strong>Application Questions</strong></td><td>Answer to a freeform application question, with optional pre-run clarifying questions</td><td>Application Questions</td><td><code>/aq</code></td><td><code>aq</code></td></tr>
   <tr><td><strong>Interview Prep</strong></td><td>2-page interview prep reference DOCX</td><td>Interview Prep</td><td><code>/prep</code></td><td><code>prep</code></td></tr>
   <tr><td><strong>Thank You Email</strong></td><td>Post-interview thank-you email + DOCX</td><td>Thank You Email</td><td><code>/thankyou</code></td><td><code>thankyou</code></td></tr>
   <tr><td><strong>Optimize</strong></td><td>In-place revision of an existing run's resume/cover letter from a freeform instruction</td><td>Optimize</td><td><code>/optimize</code></td><td><code>optimize</code></td></tr>
@@ -1221,7 +1221,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 <p>The prep workflow (<code>POST /api/prep</code>) generates a compact 2-page interview prep reference card. It follows the same SSE streaming pattern as the run workflow. Select an existing tracker application (which must have a saved <code>job_description.md</code> in its Drive folder), enter the interview round and an optional focus/slant, and hit <strong>Generate Prep</strong>. Company and role auto-fill from the selected application.</p>
 
 <h2>Application Questions</h2>
-<p>The <strong>Application Questions</strong> workflow (<code>POST /api/aq</code>) drafts answers to freeform application questions using your resume, JD, and profile. Select a tracker application (must have a saved <code>job_description.md</code>), paste the question, choose a tone (professional/conversational/technical/concise), and optionally set a character limit. The agent may ask clarifying questions before generating — answer them and it refines. Output includes an editable answer with live character count, copy-to-clipboard, and follow-up refinement chips.</p>
+<p>The <strong>Application Questions</strong> workflow (<code>POST /api/aq</code>) drafts answers to freeform application questions using your resume, JD, and profile. Select a tracker application (must have a saved <code>job_description.md</code>), paste the question, choose a tone (professional/conversational/technical/concise), and optionally set a character limit. Before it runs you may be asked a few clarifying questions — answer them or choose Run without questions. Output includes an editable answer with live character count, copy-to-clipboard, and follow-up refinement chips.</p>
 
 <h2>Thank You Email</h2>
 <p>The <strong>Thank You Email</strong> workflow (<code>POST /api/thankyou</code>) generates a post-interview thank-you email. Select a tracker application or enter the company and role manually, choose the interview round type and tone, and optionally add interviewer names and key topics discussed. Output is an editable email with subject line, copy-to-clipboard, DOCX download, and Google Drive upload.</p>
@@ -1778,7 +1778,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 <p>Invoking <code>/apply</code> opens a modal where you paste the job posting, company name, and role title. The bot submits the run to the API and polls for completion, posting results back to you in Slack including a link to the Google Drive output folder.</p>
 
 <h2>/aq</h2>
-<p>Answers a freeform application question (e.g. "Describe a time you led a cross-functional team") using your resume, JD, and profile. Opens a modal where you select a tracker application, paste the question, choose a tone, and optionally set a character limit. The agent may ask clarifying questions before generating — answer them in the follow-up modal and the final answer is posted back to you.</p>
+<p>Answers a freeform application question (e.g. "Describe a time you led a cross-functional team") using your resume, JD, and profile. Opens a modal where you select a tracker application, paste the question, choose a tone, and optionally set a character limit. The bot answers directly from your resume, JD, and profile.</p>
 
 <h2>/prep</h2>
 <p>Generates interview prep materials for a role. Same modal pattern as <code>/apply</code> — paste the job posting, company, and role. The bot polls and posts the prep document link when complete.</p>
@@ -1945,7 +1945,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 <p>Generates a tailored resume, ATS resume, and cover letter. Submitting the Adaptive Card form picks up a saved job description from the selected application's most recently linked Drive folder automatically if one exists; otherwise a follow-up card asks you to paste the job posting once.</p>
 
 <h2>aq</h2>
-<p>Answers a freeform application question using your resume, JD, and profile. The bot may ask clarifying questions before generating a final answer.</p>
+<p>Answers a freeform application question using your resume, JD, and profile. The bot answers directly from your resume, JD, and profile.</p>
 
 <h2>prep</h2>
 <p>Generates interview prep materials for a role, same application-picker pattern as <code>apply</code>.</p>

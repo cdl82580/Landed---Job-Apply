@@ -862,6 +862,29 @@
       ]
     },
     {
+      "name": "Pre-flight",
+      "item": [
+        {
+          "name": "POST /api/preflight",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/preflight",
+            "description": "Return 0-4 clarifying questions for an agent before it runs. `agent` is one of resume, prep, thankyou, optimize, aq; `fields` holds the same values the run request would carry (job_posting, company, role, ...). Never fails: any error or a 15s timeout returns an empty list. Send the answers as `clarifications` ({question text: answer}) on the run request. Admin accounts get 403.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"agent\": \"resume\",\n  \"fields\": {\n    \"job_posting\": \"Paste full JD here\\u2026\",\n    \"company\": \"Acme Corp\",\n    \"role\": \"Solutions Engineer\"\n  }\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Application Runs",
       "description": "Start and monitor a resume + ATS resume + cover letter generation run.\n\n**Lifecycle:** POST → SSE stream → `done` event contains file names → download files.\n\nRuns are serialised per user (one active at a time per user). Up to 5 in-flight + queued entries per user. Admin accounts cannot create runs.\n\n**`done` event shape:**\n```json\n{\n  \"type\": \"done\",\n  \"run_id\": \"…\",\n  \"framing_angle\": \"…\",\n  \"folder_url\": \"https://drive.google.com/…\",\n  \"replacements_warning\": null,\n  \"files\": {\n    \"resume\": \"Resume_…docx\",\n    \"ats\": \"Resume_…_ATS.docx\",\n    \"cover_letter\": \"CoverLetter_….docx\"\n  }\n}\n```\n`replacements_warning` is non-null if fewer than 70% of XML edits succeeded — some resume sections may need manual review.",
       "item": [
@@ -879,7 +902,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"job_posting\": \"Paste full JD here…\",\n  \"company\": \"Acme Corp\",\n  \"role\": \"Solutions Engineer\",\n  \"contact\": \"Jane Smith\",\n  \"app_id\": \"optional-application-uuid\",\n  \"domain\": \"acme.com\",\n  \"jd_folder_id\": null,\n  \"model\": null\n}"
+              "raw": "{\n  \"job_posting\": \"Paste full JD here…\",\n  \"company\": \"Acme Corp\",\n  \"role\": \"Solutions Engineer\",\n  \"contact\": \"Jane Smith\",\n  \"app_id\": \"optional-application-uuid\",\n  \"domain\": \"acme.com\",\n  \"jd_folder_id\": null,\n  \"model\": null,\n  \"clarifications\": {\"Which story should lead?\": \"The migration project\"}\n}"
             }
           }
         },
@@ -933,7 +956,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"job_posting\": \"Paste full JD here…\",\n  \"company\": \"Acme Corp\",\n  \"role\": \"Solutions Engineer\",\n  \"round_type\": \"Hiring Manager\",\n  \"interviewer\": \"Jane Smith — Engineering Manager — linkedin.com/in/janesmith\",\n  \"interview_date\": \"2026-07-20\",\n  \"interview_time\": \"14:00\",\n  \"location\": \"Zoom: https://zoom.us/j/123 or a physical address\",\n  \"focus\": \"Lean into the agentic AI angle\",\n  \"app_id\": \"optional-application-uuid\",\n  \"domain\": \"acme.com\",\n  \"model\": null\n}"
+              "raw": "{\n  \"job_posting\": \"Paste full JD here…\",\n  \"company\": \"Acme Corp\",\n  \"role\": \"Solutions Engineer\",\n  \"round_type\": \"Hiring Manager\",\n  \"interviewer\": \"Jane Smith — Engineering Manager — linkedin.com/in/janesmith\",\n  \"interview_date\": \"2026-07-20\",\n  \"interview_time\": \"14:00\",\n  \"location\": \"Zoom: https://zoom.us/j/123 or a physical address\",\n  \"focus\": \"Lean into the agentic AI angle\",\n  \"app_id\": \"optional-application-uuid\",\n  \"domain\": \"acme.com\",\n  \"model\": null,\n  \"clarifications\": {\"Which story should lead?\": \"The migration project\"}\n}"
             }
           }
         },
@@ -978,7 +1001,7 @@
           "request": {
             "method": "POST",
             "url": "{{base_url}}/api/aq",
-            "description": "Start an application question run. Returns {aq_id, machine_id}. The agent may emit a `clarification` SSE event if it needs more context before answering — submit answers via POST /api/aq/{aq_id}/clarify to unblock.",
+            "description": "Start an application question run. Returns {aq_id, machine_id}. Optionally pass `clarifications` gathered from POST /api/preflight; the run no longer pauses to ask questions.",
             "header": [
               {
                 "key": "Content-Type",
@@ -987,7 +1010,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"question\": \"Describe a time you led a cross-functional team to deliver a complex integration.\",\n  \"job_posting\": \"Paste full JD here\\u2026\",\n  \"company\": \"Acme Corp\",\n  \"role\": \"Solutions Engineer\",\n  \"tone\": \"professional\",\n  \"char_limit\": 500,\n  \"app_id\": \"optional-application-uuid\",\n  \"model\": null\n}"
+              "raw": "{\n  \"question\": \"Describe a time you led a cross-functional team to deliver a complex integration.\",\n  \"job_posting\": \"Paste full JD here\\u2026\",\n  \"company\": \"Acme Corp\",\n  \"role\": \"Solutions Engineer\",\n  \"tone\": \"professional\",\n  \"char_limit\": 500,\n  \"app_id\": \"optional-application-uuid\",\n  \"model\": null,\n  \"clarifications\": {\"Which story should lead?\": \"The migration project\"}\n}"
             }
           }
         },
@@ -996,7 +1019,7 @@
           "request": {
             "method": "POST",
             "url": "{{base_url}}/api/aq/{{aq_id}}/clarify",
-            "description": "Submit clarification answers to unblock a paused AQ run. Only valid while the run is in `running` status and awaiting clarification. The worker resumes and generates the final answer.",
+            "description": "Deprecated. AQ runs no longer pause for clarification; ask questions up front with POST /api/preflight and send the answers as `clarifications` on POST /api/aq.",
             "header": [
               {
                 "key": "Content-Type",
@@ -1054,7 +1077,7 @@
             "description": "Generate a post-interview thank-you email. Returns `{ty_id, machine_id}`. Output is an editable email body + subject line, saved as DOCX and uploaded to Drive.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"job_posting\": \"...\",\n  \"company\": \"Acme Corp\",\n  \"role\": \"Solutions Engineer\",\n  \"round_type\": \"Hiring Manager\",\n  \"interviewer\": \"Sarah Chen\",\n  \"topics\": \"MCP integration roadmap, scaling connectors\",\n  \"tone\": \"professional\",\n  \"app_id\": \"{{app_id}}\"\n}",
+              "raw": "{\n  \"job_posting\": \"...\",\n  \"company\": \"Acme Corp\",\n  \"role\": \"Solutions Engineer\",\n  \"round_type\": \"Hiring Manager\",\n  \"interviewer\": \"Sarah Chen\",\n  \"topics\": \"MCP integration roadmap, scaling connectors\",\n  \"tone\": \"professional\",\n  \"app_id\": \"{{app_id}}\",\n  \"clarifications\": {\"Which story should lead?\": \"The migration project\"}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1129,7 +1152,7 @@
             "description": "Optimize an existing run's resume and/or cover letter in-place based on a user instruction. `folder_id` must be a Drive folder that belongs to the calling user (verified via application records). Returns `{optimize_id, machine_id}`. Use machine_id to pin subsequent SSE requests. Rate-limited to one active optimize per user.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"folder_id\": \"{{folder_id}}\",\n  \"instruction\": \"Strengthen the opening bullet to emphasize API-first delivery\",\n  \"optimize_resume\": true,\n  \"optimize_cover_letter\": false\n}",
+              "raw": "{\n  \"folder_id\": \"{{folder_id}}\",\n  \"instruction\": \"Strengthen the opening bullet to emphasize API-first delivery\",\n  \"optimize_resume\": true,\n  \"optimize_cover_letter\": false,\n  \"clarifications\": {\"Which story should lead?\": \"The migration project\"}\n}",
               "options": {
                 "raw": {
                   "language": "json"
