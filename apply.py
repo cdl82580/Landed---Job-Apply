@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import tempfile
+import time
 import re
 import shlex
 import shutil
@@ -2999,13 +3000,17 @@ def generate_preflight_questions(
     agent: str,
     fields: dict[str, str],
     config: WorkflowConfig,
+    timings: dict[str, float] | None = None,
 ) -> list[dict]:
     """Return up to 4 clarifying questions for `agent`, or [] if none are worth asking
     or the model's reply can't be parsed. Raises ValueError for an unknown agent."""
     if agent not in PREFLIGHT_AGENTS:
         raise ValueError(f"Unknown pre-flight agent: {agent}")
 
+    t0 = time.monotonic()
     job_posting, resume_text, profile = step1_read_inputs(fields.get("job_posting", ""), config)
+    if timings is not None:
+        timings["read"] = time.monotonic() - t0
     form_fields = "\n".join(
         f"{k}: {v}" for k, v in fields.items() if k != "job_posting" and str(v).strip()
     )
@@ -3016,10 +3021,12 @@ def generate_preflight_questions(
         f"Candidate Profile & Voice Guide:\n---\n{profile[:4000]}\n---\n\n"
         f"User's form fields:\n{form_fields or '(none)'}"
     )
+    t1 = time.monotonic()
     try:
-        data = _parse_claude_json(
-            claude(system, user, max_tokens=600, config=config, timeout=_PREFLIGHT_CLAUDE_TIMEOUT_S)
-        )
+        raw = claude(system, user, max_tokens=600, config=config, timeout=_PREFLIGHT_CLAUDE_TIMEOUT_S)
+        if timings is not None:
+            timings["model"] = time.monotonic() - t1
+        data = _parse_claude_json(raw)
         raw_questions = data.get("questions")
         if not isinstance(raw_questions, list):
             return []

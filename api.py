@@ -93,6 +93,10 @@ import urllib.request
 import uuid
 
 logger = logging.getLogger(__name__)
+# Uvicorn only wires up its own loggers, so without a handler this module's INFO
+# lines (digests, pre-flight timings) never reach `fly logs`.
+logger.setLevel(logging.INFO)
+logger.addHandler(logging.StreamHandler())
 from pathlib import Path
 from queue import Empty, Queue
 from typing import Any
@@ -2672,10 +2676,12 @@ async def preflight(req: PreflightRequest, request: Request):
             )
             _add_drive_context(req.agent, fields, user_id, config)
             t1 = time.monotonic()
-            questions = generate_preflight_questions(req.agent, fields, config)
+            timings: dict[str, float] = {}
+            questions = generate_preflight_questions(req.agent, fields, config, timings=timings)
             t2 = time.monotonic()
-            logger.info("preflight agent=%s questions=%d load=%.1fs generate=%.1fs model=%s",
-                        req.agent, len(questions), t1 - t0, t2 - t1, model)
+            logger.info("preflight agent=%s questions=%d load=%.1fs generate=%.1fs read=%.1fs model=%.1fs model_id=%s",
+                        req.agent, len(questions), t1 - t0, t2 - t1,
+                        timings.get("read", 0.0), timings.get("model", 0.0), model)
             return questions
         finally:
             Path(tmp.name).unlink(missing_ok=True)

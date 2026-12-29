@@ -522,3 +522,27 @@ class TestPreflightLatency:
             authed_client.post("/api/preflight", json=PF_BODY)
         line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("preflight agent=resume"))
         assert "questions=1" in line and "load=" in line and "generate=" in line
+
+
+class TestPreflightStageTimings:
+    def test_generator_fills_timings(self):
+        cfg = apply.WorkflowConfig(progress=lambda m: None)
+        timings = {}
+        with patch("apply.claude", return_value='{"questions": []}'), \
+             patch("apply.step1_read_inputs", return_value=("j", "r", "p")):
+            apply.generate_preflight_questions("resume", {}, cfg, timings=timings)
+        assert set(timings) == {"read", "model"} and all(v >= 0 for v in timings.values())
+
+    def test_log_line_has_stage_split_and_a_visible_handler(self, authed_client, user_record, caplog):
+        _seed_user_with_resume(user_record)
+
+        def gen(agent, fields, config, timings=None):
+            timings.update(read=0.4, model=2.1)
+            return QS
+
+        with patch("api.generate_preflight_questions", side_effect=gen), caplog.at_level("INFO"):
+            authed_client.post("/api/preflight", json=PF_BODY)
+        line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("preflight agent=resume"))
+        assert "read=0.4s" in line and "model=2.1s" in line
+        import logging
+        assert any(isinstance(h, logging.StreamHandler) for h in api.logger.handlers)
