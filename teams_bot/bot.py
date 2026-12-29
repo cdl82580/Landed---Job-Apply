@@ -2342,6 +2342,10 @@ class JobApplyBot(ActivityHandler):
             ]
             if rationale:
                 body.append({"type": "TextBlock", "text": rationale, "wrap": True, "spacing": "Medium", "isSubtle": True})
+            for f in result.get("preference_flags") or []:
+                label = "⚠️ Mismatch" if f.get("status") == "mismatch" else "❓ Unclear"
+                body.append({"type": "TextBlock", "wrap": True, "spacing": "Small",
+                             "text": f"{label} ({f.get('topic')}): you want \"{f.get('preference')}\"; posting: {f.get('posting') or 'not stated'}"})
 
             card = {
                 "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",

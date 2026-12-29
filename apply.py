@@ -1985,14 +1985,41 @@ Return ONLY a JSON object with exactly these keys:
     "differentiators": <int 0-100>
   },
   "score": <int 0-100, the weighted overall score, rounded>,
-  "rationale": "<1-2 sentences: the strongest alignment, then the biggest gap>"
+  "rationale": "<1-2 sentences: the strongest alignment, then the biggest gap>",
+  "preference_flags": [
+    {"topic": "<arrangement|location|travel|other>", "status": "<mismatch|unknown>", \
+"preference": "<what the profile says>", "posting": "<what the JD says, or 'not stated'>"}
+  ]
 }
+
+preference_flags: separate from the score. Check the JD against any work \
+preferences the candidate's profile states explicitly (remote/hybrid/onsite, \
+acceptable locations, maximum travel %, and any other stated constraint such as \
+salary floor or excluded role/company types). Do NOT let preferences change the \
+four dimension scores or the overall score. Emit an entry only when the profile \
+states a preference on that topic: status "mismatch" when the JD clearly \
+conflicts with it (e.g. onsite or hybrid in a city outside the candidate's area \
+when they want remote-only; 40% travel when their limit is 20%), "unknown" when \
+the JD is silent or ambiguous on a stated preference. Omit topics that match or \
+that the profile doesn't mention. Use [] if there is nothing to flag. Keep each \
+string under 120 characters.
 
 Write the rationale in your own words — do not quote phrases verbatim out of the \
 job posting or resume. If you must reference exact wording, escape any double \
 quote character inside the JSON string with a backslash (\\") so the JSON stays valid.
 
 No preamble, no markdown fences, no commentary — JSON only."""
+
+
+def _clean_preference_flags(raw) -> list[dict]:
+    if not isinstance(raw, list):
+        return []
+    flags = []
+    for f in raw:
+        if not isinstance(f, dict) or f.get("status") not in ("mismatch", "unknown"):
+            continue
+        flags.append({k: str(f.get(k, ""))[:200] for k in ("topic", "status", "preference", "posting")})
+    return flags
 
 
 def score_application_match(
@@ -2085,6 +2112,7 @@ Candidate Profile Guide:
         "category":   _match_category(score),
         "dimensions": data.get("dimensions", {}),
         "rationale":  data.get("rationale", ""),
+        "preference_flags": _clean_preference_flags(data.get("preference_flags")),
     }
 
 

@@ -670,7 +670,7 @@
           "request": {
             "method": "POST",
             "url": "{{base_url}}/api/applications/{{app_id}}/score",
-            "description": "Run (or re-run) Claude-based resume↔JD match scoring. Synchronous — waits for the result. Requires a job description resolvable from the app's linked Drive folder or posting URL, plus an uploaded master resume and profile guide.\n\nReturns `{score, category, dimensions, rationale}`:\n- `score`: 0–100\n- `category`: `Strong Match` (≥80) | `Good Match` (≥60) | `Stretch` (≥40) | `Long Shot`\n- `dimensions`: `{skills, role_type, seniority, differentiators}` (each 0–100)\n- `rationale`: 1–2 sentence summary of strongest alignment and biggest gap\n\nScoring result is persisted to the application record."
+            "description": "Run (or re-run) Claude-based resume↔JD match scoring. Synchronous — waits for the result. Requires a job description resolvable from the app's linked Drive folder or posting URL, plus an uploaded master resume and profile guide.\n\nReturns `{score, category, dimensions, rationale, preference_flags}`:\n- `score`: 0–100\n- `category`: `Strong Match` (≥80) | `Good Match` (≥60) | `Stretch` (≥40) | `Long Shot`\n- `dimensions`: `{skills, role_type, seniority, differentiators}` (each 0–100)\n- `rationale`: 1–2 sentence summary of strongest alignment and biggest gap\n- `preference_flags`: warning-only list of `{topic, status: mismatch|unknown, preference, posting}` for work preferences stated in the profile (arrangement, location, travel, etc.); never affects `score`\n\nScoring result is persisted to the application record."
           }
         },
         {

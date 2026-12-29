@@ -174,7 +174,7 @@ a first-time setup flow, not something you'd run mid-conversation in a bot:
 | **Interview Prep** | 2-page interview prep reference DOCX | Interview Prep | `/prep` | `prep` | `POST /api/prep` |
 | **Thank You Email** | Post-interview thank-you email + DOCX | Thank You Email | `/thankyou` | `thankyou` | `POST /api/thankyou` |
 | **Optimize** | In-place revision of an existing run's resume/cover letter from a freeform instruction | Optimize | `/optimize` | `optimize` | `POST /api/optimize` |
-| **Rescore (Match Scoring)** | Resume↔JD fit score (0–100), category, and per-dimension breakdown | Tracker row → Score/Rescore button | `/rescore` | `rescore` | `POST /api/applications/{id}/score` |
+| **Rescore (Match Scoring)** | Resume↔JD fit score (0–100), category, and per-dimension breakdown, plus warning-only `preference_flags` (remote/location/travel etc. from your profile that the posting conflicts with or leaves unclear; never changes the score) | Tracker row → Score/Rescore button | `/rescore` | `rescore` | `POST /api/applications/{id}/score` |
 
 The six job-application agents require a job description resolvable from a tracked
 application (either a saved `job_description.md` in its Drive folder, or its posting

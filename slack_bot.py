@@ -2521,6 +2521,14 @@ def rescore_view_submit(ack, body, client, view):
         blocks.insert(1, {"type": "context", "elements": subtitle})
         if rationale:
             blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"_{rationale}_"}})
+        flags = result.get("preference_flags") or []
+        if flags:
+            lines = [
+                f"{':warning: *Mismatch*' if f.get('status') == 'mismatch' else ':grey_question: *Unclear*'} "
+                f"({f.get('topic')}): you want \"{f.get('preference')}\"; posting: {f.get('posting') or 'not stated'}"
+                for f in flags
+            ]
+            blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}})
 
         client.chat_postMessage(channel=channel, blocks=blocks, text=f"{company} · {role} — score {score}/100")
 

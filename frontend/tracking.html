@@ -1407,11 +1407,18 @@ function statusBadge(s) {
   return `<span class="badge ${STATUS_CLASS[s] || ''}">${s}</span>`;
 }
 // Match-score cell: badge (if scored) + a score/rescore action button.
+
+function prefFlagLine(f) {
+  const icon = f.status === 'mismatch' ? '⚠ Mismatch' : '? Unclear';
+  return `${icon} (${f.topic}): you want "${f.preference}"; posting: ${f.posting || 'not stated'}`;
+}
+function prefFlagsText(m) { return (m.preference_flags || []).map(prefFlagLine).join('\n'); }
+
 function matchCell(a) {
   const m = a.match_score;
   const scored = m && typeof m.score === 'number';
   const badge = scored
-    ? `<span class="badge ${MATCH_CLASS[m.category] || 'm-none'}"${m.rationale ? ` title="${esc(m.rationale)}"` : ''}>${m.score} · ${esc(m.category)}</span>`
+    ? `<span class="badge ${MATCH_CLASS[m.category] || 'm-none'}"${(m.rationale || prefFlagsText(m)) ? ` title="${esc([m.rationale, prefFlagsText(m)].filter(Boolean).join('\n\n'))}"` : ''}>${m.score} · ${esc(m.category)}${(m.preference_flags || []).some(f => f.status === 'mismatch') ? ' ⚠' : ''}</span>`
     : `<span class="badge m-none">Not scored</span>`;
   const btn = `<button class="match-score-btn" data-id="${a.id}" data-action="score" title="${scored ? 'Re-run match analysis' : 'Run match analysis against your resume'}">${scored ? 'Rescore' : 'Score'}</button>`;
   return `<div class="match-cell">${badge}${btn}</div>`;
@@ -2415,6 +2422,12 @@ function openPipelineModal(appId) {
           r.textContent = msg.rationale;
           scoreEl.appendChild(r);
         }
+        (msg.preference_flags || []).forEach(f => {
+          const w = document.createElement('span');
+          w.className = 'pipe-rationale';
+          w.textContent = prefFlagLine(f);
+          scoreEl.appendChild(w);
+        });
       }
       return;
     }
