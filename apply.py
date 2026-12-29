@@ -2796,9 +2796,8 @@ for context. Use them to tailor the answer to the specific role."""
 def generate_app_question_answer(config: AppQuestionConfig) -> AppQuestionResult:
     """Generate an answer to a job application question.
 
-    Phase 1: Assess whether the question can be answered well with available context.
-              If not, return clarification questions.
-    Phase 2: Generate the answer (called again with clarifications if needed).
+    Any clarifying answers were gathered before the run (see
+    generate_preflight_questions) and arrive as config.clarifications.
     """
     wfc = WorkflowConfig(
         model=config.model,
@@ -2868,30 +2867,14 @@ Application Question:
 Tone: {tone_note}{char_limit_note}
 
 Instructions:
-1. First, assess whether you have enough context from the resume, profile, and job
-   description to write a strong, specific answer to this question. Consider:
-   - Does the question ask about a specific experience you can find in the resume?
-   - Is the question open-ended enough that you need to know which angle to take?
-   - Would knowing the candidate's preference help (e.g., which project to highlight)?
-
-2. If you do NOT have enough context, return:
+Write a strong, specific answer to the question using the resume, profile and any
+details the candidate provided above. Return:
 {{
-  "needs_clarification": true,
-  "clarification_questions": ["<question 1>", "<question 2>"],
-  "draft_answer": null,
-  "follow_ups": []
-}}
-   Keep clarification questions to 2-3 max. Be specific about what you need.
-
-3. If you DO have enough context (or clarifications were provided), write the answer and return:
-{{
-  "needs_clarification": false,
-  "clarification_questions": [],
   "draft_answer": "<the complete answer>",
   "follow_ups": ["<optional suggestion 1>", "<optional suggestion 2>"]
 }}
-   Follow-ups are optional refinement suggestions (e.g., "Want me to emphasize the
-   technical leadership angle more?" or "I could swap in your eHealth migration story instead").
+Follow-ups are optional refinement suggestions (e.g., "Want me to emphasize the
+technical leadership angle more?" or "I could swap in your eHealth migration story instead").
 
 Return ONLY a JSON object. No preamble, no markdown fences."""
 
@@ -2903,20 +2886,8 @@ Return ONLY a JSON object. No preamble, no markdown fences."""
     raw = claude(AQ_SYSTEM, prompt, max_tokens=12000, config=wfc)
     data = _parse_claude_json(raw)
 
-    needs_clarification = data.get("needs_clarification", False)
     answer = data.get("draft_answer") or ""
-    clarification_questions = data.get("clarification_questions", [])
     follow_ups = data.get("follow_ups", [])
-
-    if needs_clarification and not config.clarifications:
-        config.progress("  ❓ Need more context — asking follow-up questions")
-        return AppQuestionResult(
-            answer="",
-            char_count=0,
-            follow_ups=[],
-            needs_clarification=True,
-            clarification_questions=clarification_questions,
-        )
 
     # Enforce character limit with a trim pass if needed
     if config.char_limit and len(answer) > config.char_limit:

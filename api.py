@@ -3179,7 +3179,6 @@ async def create_aq(req: AQRequest, request: Request, response: Response):
                     q.put({"type": "progress", "message": msg})
 
                 try:
-                    # Phase 1: analyze and possibly ask for clarification
                     config = AppQuestionConfig(
                         question=req.question,
                         job_posting=req.job_posting,
@@ -3187,6 +3186,7 @@ async def create_aq(req: AQRequest, request: Request, response: Response):
                         role=req.role,
                         tone=req.tone,
                         char_limit=req.char_limit,
+                        clarifications=req.clarifications,
                         model=req.model or _get_active_model(),
                         progress=progress,
                         master_resume=resume_path,
@@ -3195,21 +3195,6 @@ async def create_aq(req: AQRequest, request: Request, response: Response):
                         user_label=user_data["email"],
                     )
                     result = generate_app_question_answer(config)
-
-                    if result.needs_clarification:
-                        q.put({
-                            "type": "clarification",
-                            "questions": result.clarification_questions,
-                        })
-                        progress("  ⏳ Waiting for your answers…")
-                        if not clarify_event.wait(timeout=300):
-                            raise WorkflowError("Clarification timed out — no response received within 5 minutes.")
-
-                        # Phase 2: re-run with clarification answers
-                        answers = _app_questions[aq_id].get("clarify_answers") or {}
-                        config.clarifications = answers
-                        progress("  Generating answer with your clarifications…")
-                        result = generate_app_question_answer(config)
 
                     _app_questions[aq_id]["result"] = result
                     _app_questions[aq_id]["status"] = "done"

@@ -213,3 +213,53 @@ class TestPreflightEndpoint:
             r = authed_client.post("/api/preflight", json={"agent": "optimize", "fields": {"instruction": "tighten"}})
         assert r.status_code == 200 and r.json() == {"questions": QS}
         assert g.call_args.args[1] == {"instruction": "tighten"}
+
+
+# ---------------------------------------------------------------------------
+# AQ uses pre-flight instead of mid-run clarification
+# ---------------------------------------------------------------------------
+AQ_BODY = {"question": "Why us?", "job_posting": JD, "company": "Acme", "role": "SE"}
+
+
+def test_aq_prompt_never_requests_clarification():
+    seen = {}
+
+    def fake_claude(system, user, **kw):
+        seen["user"] = user
+        return '{"draft_answer": "Because.", "follow_ups": []}'
+
+    cfg = apply.AppQuestionConfig(question="Why us?", job_posting="JD", company="Acme", role="SE",
+                                  progress=lambda m: None, profile_text="p", clarifications=CLAR)
+    with patch("apply.claude", fake_claude), \
+         patch("apply.step1_read_inputs", return_value=("JD", "resume", "profile")):
+        result = apply.generate_app_question_answer(cfg)
+    assert "needs_clarification" not in seen["user"]
+    assert "A: Lead with the migration story" in seen["user"]
+    assert result.answer == "Because." and not result.needs_clarification
+
+
+def test_aq_worker_does_not_block_or_ask(authed_client, user_record):
+    _seed_user_with_resume(user_record)
+    worker = _captured_target(authed_client, "/api/aq", {**AQ_BODY, "clarifications": CLAR})
+    fake = apply.AppQuestionResult(answer="Because.", char_count=8, follow_ups=[])
+    with patch("api.generate_app_question_answer", return_value=fake) as g:
+        worker()
+    assert g.call_count == 1
+    assert g.call_args.args[0].clarifications == CLAR
+    entry = next(iter(api._app_questions.values()))
+    assert entry["status"] == "done"
+    events = []
+    while True:
+        m = entry["queue"].get_nowait()
+        if m is None:
+            break
+        events.append(m["type"])
+    assert "clarification" not in events and "done" in events
+
+
+def _captured_target(authed_client, path, body):
+    with patch("api.threading.Thread") as mock_thread:
+        mock_thread.return_value = MagicMock()
+        r = authed_client.post(path, json=body)
+    assert r.status_code == 200, r.text
+    return mock_thread.call_args.kwargs["target"]
