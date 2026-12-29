@@ -417,6 +417,11 @@
     @keyframes rot { to { transform: rotate(360deg); } }
 
     .hidden { display: none !important; }
+    .preflight-panel { border: 1px solid var(--border, rgba(128,128,128,.3)); border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
+    .preflight-intro { color: var(--muted); margin: 0 0 1rem; }
+    .preflight-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+    .preflight-chip { padding: .2rem .7rem; font-size: .85rem; }
+    .preflight-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
 
     /* ── Email verification banner ───────────────────────────────── */
     .verify-banner {
@@ -1076,17 +1081,6 @@
     </div>
     <div class="log" id="aqLog"></div>
     <div class="inline-err" id="aqErr"></div>
-  </div>
-
-  <!-- ── AQ Clarification ───────────────────────────────────── -->
-  <div class="card hidden" id="aqClarifyCard">
-    <div class="progress-header">
-      <h2>Application Questions</h2>
-      <span class="badge badge-running">Follow-up</span>
-    </div>
-    <p style="color:var(--muted);margin:0 0 1rem">The agent needs a bit more context before answering:</p>
-    <div id="aqClarifyFields"></div>
-    <button class="btn" type="button" id="aqClarifySubmitBtn">Submit Answers</button>
   </div>
 
   <!-- ── AQ Results ──────────────────────────────────────────── -->
@@ -1831,6 +1825,93 @@
   const show = (id) => document.getElementById(id).classList.remove('hidden');
   const hide = (id) => document.getElementById(id).classList.add('hidden');
 
+  // ── Pre-flight clarifying questions ───────────────────────────────
+  // Resolves {question: answer} (non-blank answers only), or {} when there
+  // are no questions, the request fails, or the user skips.
+  let _preflightBusy = false;
+  async function preflightGate(agent, fields, anchorEl) {
+    // A second submit while questions are loading/open is ignored: never resolve it.
+    if (_preflightBusy) return new Promise(() => {});
+    _preflightBusy = true;
+    const original = anchorEl.innerHTML;
+    anchorEl.disabled = true;
+    anchorEl.innerHTML = '<span class="spin"></span> Checking for questions…';
+    const restore = () => { anchorEl.innerHTML = original; anchorEl.disabled = false; _preflightBusy = false; };
+
+    let questions = [];
+    try {
+      const res = await apiFetch('/api/preflight', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agent, fields }),
+      });
+      if (res.ok) questions = (await res.json()).questions || [];
+    } catch (err) {
+      if (err.message === '401') throw err;
+    }
+    if (!questions.length) { restore(); return {}; }
+
+    return new Promise((resolve) => {
+      const panel = document.createElement('div');
+      panel.id = 'preflightPanel';
+      panel.className = 'preflight-panel';
+      const intro = document.createElement('p');
+      intro.className = 'preflight-intro';
+      intro.textContent = 'A few quick questions so the output fits better. All optional.';
+      panel.appendChild(intro);
+
+      const inputs = questions.map((q) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'field';
+        const label = document.createElement('label');
+        label.textContent = q.text;
+        const input = document.createElement('textarea');
+        input.rows = 2;
+        input.placeholder = 'Your answer…';
+        wrap.append(label, input);
+        if (q.choices && q.choices.length) {
+          const chips = document.createElement('div');
+          chips.className = 'preflight-chips';
+          q.choices.forEach((c) => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'btn btn-ghost preflight-chip';
+            chip.textContent = c;
+            chip.addEventListener('click', () => { input.value = c; });
+            chips.appendChild(chip);
+          });
+          wrap.appendChild(chips);
+        }
+        panel.appendChild(wrap);
+        return { q, input };
+      });
+
+      const actions = document.createElement('div');
+      actions.className = 'preflight-actions';
+      const go = document.createElement('button');
+      go.type = 'button'; go.className = 'btn'; go.id = 'preflightGo';
+      go.textContent = 'Run with answers';
+      const skip = document.createElement('button');
+      skip.type = 'button'; skip.className = 'btn btn-ghost'; skip.id = 'preflightSkip';
+      skip.textContent = 'Run without questions';
+      actions.append(go, skip);
+      panel.appendChild(actions);
+
+      const finish = (answers) => { panel.remove(); restore(); resolve(answers); };
+      go.addEventListener('click', () => {
+        const answers = {};
+        inputs.forEach(({ q, input }) => { const v = input.value.trim(); if (v) answers[q.text] = v; });
+        finish(answers);
+      });
+      skip.addEventListener('click', () => finish({}));
+
+      anchorEl.parentNode.insertBefore(panel, anchorEl);
+      anchorEl.innerHTML = original;
+      anchorEl.disabled = true;
+    });
+  }
+  const withClarifications = (c) => (c && Object.keys(c).length ? { clarifications: c } : {});
+
   // Captured from the form so the results header can show context
   let _company = '', _role = '';
 
@@ -1866,6 +1947,11 @@
     if (_runJdFolderId) body.jd_folder_id = _runJdFolderId;
     _company = raw.company;
     _role    = raw.role;
+
+    const clar = await preflightGate('resume', {
+      job_posting: jobPosting, company: raw.company, role: raw.role, contact: raw.contact || '',
+    }, submitBtn);
+    Object.assign(body, withClarifications(clar));
 
     // Reset
     logEl.textContent = '';
@@ -2148,6 +2234,11 @@
       return;
     }
 
+    const optBtn = document.getElementById('optSubmitBtn');
+    const optClar = await preflightGate('optimize', {
+      instruction, company: _optCompanyCtx, role: _optRoleCtx,
+    }, optBtn);
+
     const optLog = document.getElementById('optLog');
     optLog.textContent = '';
     document.getElementById('optErr').style.display = 'none';
@@ -2172,6 +2263,7 @@
           role:                  _optRoleCtx,
           optimize_resume:       doResume,
           optimize_cover_letter: doCover,
+          ...withClarifications(optClar),
         }),
       });
       if (!res.ok) throw new Error((await res.json()).detail ?? `Server error ${res.status}`);
@@ -2363,10 +2455,13 @@
     _aqCompanyCtx = company;
     _aqRoleCtx    = role;
 
+    const aqClar = await preflightGate('aq', {
+      question, job_posting: jd, company, role, tone,
+    }, document.getElementById('aqSubmitBtn'));
+
     document.getElementById('aqLog').textContent = '';
     document.getElementById('aqErr').style.display = 'none';
     hide('aqResultsCard');
-    hide('aqClarifyCard');
     show('aqProgressCard');
     setAQBadge('running');
     const btn = document.getElementById('aqSubmitBtn');
@@ -2382,6 +2477,7 @@
           question, job_posting: jd, company, role, tone,
           char_limit: charLimit,
           ...((_aqAppId) ? { app_id: _aqAppId } : {}),
+          ...withClarifications(aqClar),
         }),
       });
       if (!res.ok) throw new Error((await res.json()).detail ?? `Server error ${res.status}`);
@@ -2407,10 +2503,6 @@
       if (msg.type === 'progress') {
         aqLog.textContent += msg.message + '\n';
         aqLog.scrollTop = aqLog.scrollHeight;
-
-      } else if (msg.type === 'clarification') {
-        // Show clarification UI
-        showAQClarification(aq_id, msg.questions);
 
       } else if (msg.type === 'done') {
         es.close();
@@ -2439,45 +2531,6 @@
       btn.textContent = 'Generate Answer';
     };
   });
-
-  function showAQClarification(aq_id, questions) {
-    const container = document.getElementById('aqClarifyFields');
-    container.innerHTML = '';
-    questions.forEach((q, i) => {
-      const div = document.createElement('div');
-      div.className = 'field';
-      div.innerHTML = `<label>${esc(q)}</label><textarea rows="2" id="aqClarifyA${i}" placeholder="Your answer…"></textarea>`;
-      container.appendChild(div);
-    });
-    show('aqClarifyCard');
-
-    // Store questions for mapping answers back
-    document.getElementById('aqClarifySubmitBtn').onclick = async () => {
-      const answers = {};
-      questions.forEach((q, i) => {
-        const val = document.getElementById(`aqClarifyA${i}`).value.trim();
-        if (val) answers[q] = val;
-      });
-      if (Object.keys(answers).length === 0) return;
-
-      const cbtn = document.getElementById('aqClarifySubmitBtn');
-      cbtn.disabled  = true;
-      cbtn.innerHTML = '<span class="spin"></span> Submitting…';
-
-      try {
-        const res = await apiFetch(`/api/aq/${aq_id}/clarify`, {
-          method:  'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body:    JSON.stringify({ answers }),
-        });
-        if (!res.ok) throw new Error((await res.json()).detail ?? 'Failed');
-        hide('aqClarifyCard');
-      } catch (err) {
-        cbtn.disabled = false;
-        cbtn.textContent = 'Submit Answers';
-      }
-    };
-  }
 
   function showAQResults(msg) {
     show('aqResultsCard');
@@ -2528,7 +2581,6 @@
   document.getElementById('aqNewBtn').addEventListener('click', () => {
     document.getElementById('aqResultsCard').classList.remove('results-appear');
     hide('aqResultsCard');
-    hide('aqClarifyCard');
     hide('aqProgressCard');
     document.getElementById('aqLog').textContent = '';
     document.getElementById('aqQuestion').value = '';
@@ -2597,6 +2649,11 @@
     _prepRoleCtx    = role;
     _prepRoundCtx   = round;
 
+    const prepClar = await preflightGate('prep', {
+      job_posting: jd, company, role, round_type: round,
+      focus: focus || '', interviewer: interviewer || '',
+    }, document.getElementById('prepSubmitBtn'));
+
     document.getElementById('prepLog').textContent = '';
     document.getElementById('prepErr').style.display = 'none';
     hide('prepResultsCard');
@@ -2621,6 +2678,7 @@
           interview_time: prepTime || null,
           location:    prepLocation || null,
           ...(_prepAppId ? { app_id: _prepAppId } : {}),
+          ...withClarifications(prepClar),
         }),
       });
       if (!res.ok) throw new Error((await res.json()).detail ?? `Server error ${res.status}`);
@@ -2828,6 +2886,11 @@
     _tyRoleCtx    = role;
     _tyRoundCtx   = round;
 
+    const tyClar = await preflightGate('thankyou', {
+      job_posting: jd, company, role, round_type: round, tone,
+      interviewer: interviewer || '', topics: topics || '',
+    }, document.getElementById('tySubmitBtn'));
+
     document.getElementById('tyLog').textContent = '';
     document.getElementById('tyErr').style.display = 'none';
     hide('tyResultsCard');
@@ -2850,6 +2913,7 @@
           interviewer: interviewer || null,
           topics:      topics || null,
           ...(_tyAppId ? { app_id: _tyAppId } : {}),
+          ...withClarifications(tyClar),
         }),
       });
       if (!res.ok) throw new Error((await res.json()).detail ?? `Server error ${res.status}`);

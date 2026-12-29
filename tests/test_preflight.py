@@ -263,3 +263,14 @@ def _captured_target(authed_client, path, body):
         r = authed_client.post(path, json=body)
     assert r.status_code == 200, r.text
     return mock_thread.call_args.kwargs["target"]
+
+
+# ---------------------------------------------------------------------------
+# Frontend wiring (static check; behavior verified in a browser, see ledger)
+# ---------------------------------------------------------------------------
+def test_agents_page_gates_every_agent_form_with_preflight():
+    html = (Path(__file__).resolve().parent.parent / "frontend" / "agents.html").read_text()
+    for agent in ("resume", "optimize", "aq", "prep", "thankyou"):
+        assert f"preflightGate('{agent}'" in html
+    assert html.count("withClarifications(") >= 5
+    assert "aqClarifyCard" not in html and "/clarify" not in html
