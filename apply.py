@@ -1934,6 +1934,39 @@ def auto_capture_job_description(company: str, role: str, url: str, config: Work
     return folder_id, folder_url
 
 
+_JD_DETAILS_SYSTEM = """You extract structured facts from a job posting.
+
+Return ONLY a JSON object with exactly these keys, each a string ("" when the
+posting does not state or clearly imply it — never guess):
+- "role_title": the role's title as the posting states it
+- "job_source": where the posting was published (e.g. LinkedIn, Greenhouse, Lever, Indeed, company careers page); infer from the posting URL when given
+- "location": location and work arrangement, e.g. "Remote (US)", "Hybrid - Austin, TX", "New York, NY"
+- "salary_range": compensation as stated, e.g. "$140,000 - $170,000"
+- "recruiter_name": a named recruiter, hiring manager or contact person
+- "recruiter_email": that contact's email address, only if literally present
+
+Output the JSON object once, no commentary."""
+
+
+def extract_job_details(jd_text: str, config: WorkflowConfig, url: str = "") -> dict:
+    """Infer application details (title, source, location, salary, contact) from
+    a job description. Returns a dict of non-empty string values; {} on any
+    failure. Best-effort — never raises."""
+    keys = ("role_title", "job_source", "location", "salary_range",
+            "recruiter_name", "recruiter_email")
+    try:
+        user = (f"Posting URL: {url}\n\n" if url else "") + jd_text[:30_000]
+        raw = claude(_JD_DETAILS_SYSTEM, user, max_tokens=1000, config=config)
+        data, _err = _parse_self_correcting_json(raw, "role_title")
+        if not data:
+            return {}
+        return {k: data[k].strip() for k in keys
+                if isinstance(data.get(k), str) and data[k].strip()}
+    except Exception:
+        logger.warning("Job detail extraction failed", exc_info=True)
+        return {}
+
+
 # ---------------------------------------------------------------------------
 # Resume <-> job match scoring
 # ---------------------------------------------------------------------------

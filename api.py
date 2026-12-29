@@ -2773,6 +2773,8 @@ async def create_run(req: RunRequest, request: Request, response: Response):
             if job_posting and not req.jd_folder_id and result.folder_url:
                 if run_folder_id:
                     save_gdrive_job_posting(run_folder_id, job_posting, config)
+                    from routers.applications import extract_details_in_background
+                    extract_details_in_background(user_id, req.app_id, job_posting, user_data["email"])
                     _link_run_to_app(user_id=user_id, app_id=req.app_id, run_type="job_description",
                                      result_dir=result.run_dir, folder_url=result.folder_url)
         return result
@@ -2975,6 +2977,10 @@ async def gdrive_save_job_posting(folder_id: str, request: Request):
     success = save_gdrive_job_posting(folder_id, markdown, config)
     if not success:
         raise HTTPException(500, "Failed to save job description to Drive")
+    from routers.applications import app_id_for_folder, extract_details_in_background
+    linked_app = app_id_for_folder(user_data["user_id"], folder_id)
+    if linked_app:
+        extract_details_in_background(user_data["user_id"], linked_app, markdown, user_label)
     return {"ok": True}
 
 

@@ -124,3 +124,24 @@ class TestBackfillTagsFromDua:
         assert "tags" not in app_store.get_application(uid, no)
         assert all("dua" not in e for e in app_store.list_applications(uid)["items"])
         assert migrate_user(uid, dry_run=False) == (0, 0)
+
+
+class TestJdDetailsExtraction:
+    def test_fills_blank_fields_only(self, user_record):
+        from routers.applications import extract_details_for_app
+        from scripts.applications import get_application
+        app_id = _seed_app(user_record)
+        uid = user_record["user_id"]
+        rec = get_application(uid, app_id)
+        rec["location"] = "Boston"
+        save_application(uid, rec)
+        details = {"role_title": "Staff SE", "job_source": "Greenhouse", "location": "Remote",
+                   "salary_range": "$150k", "recruiter_email": "r@acme.com"}
+        with patch("apply.extract_job_details", return_value=details):
+            filled = extract_details_for_app(uid, app_id, "jd text", "t")
+        rec = get_application(uid, app_id)
+        assert rec["location"] == "Boston"
+        assert rec["job_source"] == "Greenhouse" and rec["recruiter_email"] == "r@acme.com"
+        assert rec["role_title"] == "Software Engineer"
+        assert rec["jd_details"]["role_title"] == "Staff SE"
+        assert "location" not in filled

@@ -229,6 +229,42 @@ def _run_match_scoring(
     return match_score
 
 
+def extract_details_for_app(user_id: str, app_id: str, jd_text: str, actor: str) -> dict:
+    """Infer job source, location, salary, contact and title from jd_text and
+    store them on the application. Blocking; never raises. Returns the applied
+    top-level changes."""
+    try:
+        from apply import WorkflowConfig, extract_job_details
+        record = app_store.get_application(user_id, app_id)
+        if not record:
+            return {}
+        details = extract_job_details(jd_text, WorkflowConfig(progress=lambda _: None, user_label=actor),
+                                      url=record.get("url") or "")
+        if not details:
+            return {}
+        filled = app_store.save_extracted_details(user_id, app_id, details)
+        if filled:
+            record = app_store.get_application(user_id, app_id)
+            record.setdefault("audit_log", []).append(_audit_entry("jd_details_extracted", "system", filled))
+            app_store.save_application(user_id, record)
+        return filled or {}
+    except Exception:
+        _log.warning("jd details extraction failed app_id=%s", app_id, exc_info=True)
+        return {}
+
+
+def extract_details_in_background(user_id: str, app_id: str, jd_text: str, actor: str) -> None:
+    threading.Thread(target=extract_details_for_app, args=(user_id, app_id, jd_text, actor),
+                     daemon=True).start()
+
+
+def app_id_for_folder(user_id: str, folder_id: str) -> str | None:
+    for a in app_store.list_applications(user_id).get("items", []):
+        if any(r.get("gdrive_folder_id") == folder_id for r in a.get("linked_runs", [])):
+            return a["id"]
+    return None
+
+
 # In-memory post-create pipeline state, keyed by app_id (single web machine —
 # the create/update response pins the browser via fly-force-instance-id).
 _pipelines: dict[str, dict[str, Any]] = {}
@@ -342,6 +378,7 @@ def _start_application_pipeline(
                     return
                 if save_gdrive_job_posting(folder_id, text, config):
                     emit("jd", "done", "job_description.md saved to Drive")
+                    extract_details_in_background(user_id, app_id, text, actor)
                 else:
                     emit("jd", "failed", "Could not save job_description.md to Drive")
                 user_audit.log(user_id, "jd_capture_completed", actor,

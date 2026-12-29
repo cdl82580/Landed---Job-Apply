@@ -232,6 +232,25 @@ def save_match_score(user_id: str, app_id: str, match_score: dict[str, Any]) -> 
     return record
 
 
+def save_extracted_details(user_id: str, app_id: str, details: dict[str, Any]) -> dict[str, Any] | None:
+    """Store details inferred from the job description. Always kept whole under
+    `jd_details`; top-level fields are filled only when blank so user edits are
+    never overwritten (role_title is never touched). Returns the changes applied
+    to top-level fields, or None if the application is gone."""
+    fillable = ("job_source", "location", "salary_range", "recruiter_name", "recruiter_email")
+    with _user_lock(user_id):
+        record = get_application(user_id, app_id)
+        if not record:
+            return None
+        filled = {k: details[k] for k in fillable
+                  if details.get(k) and not (record.get(k) or "").strip()}
+        record.update(filled)
+        record["jd_details"] = {**details, "extracted_at": _now()}
+        storage.put_text(_app_key(user_id, record["id"]), json.dumps(record))
+        _upsert_index(user_id, record)
+    return filled
+
+
 def save_deleted_tombstone(user_id: str, record: dict[str, Any]) -> None:
     """Persist a deleted application under a separate key for audit purposes."""
     key = f"applications/{user_id}/_deleted/{record['id']}.json"

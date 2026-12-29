@@ -1064,6 +1064,7 @@
     <div class="field">
       <label for="dRole">Role Title</label>
       <input type="text" id="dRole" data-field placeholder="e.g. Solutions Engineer">
+      <div id="dRoleHint" style="display:none;font-size:12px;color:#6b7280;margin-top:4px"></div>
     </div>
     <div class="field-row">
       <div class="field" style="margin-bottom:0">
@@ -2130,6 +2131,21 @@ function fillDrawer(a) {
   _selectedCompany = { name: a.company, domain: a.domain };
 
   document.getElementById('dRole').value           = a.role_title    || '';
+  const hint = document.getElementById('dRoleHint');
+  const jdTitle = (a.jd_details && a.jd_details.role_title) || '';
+  hint.replaceChildren();
+  if (jdTitle && jdTitle.toLowerCase() !== (a.role_title || '').toLowerCase()) {
+    const btn = document.createElement('a');
+    btn.href = '#';
+    btn.textContent = 'Use';
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      document.getElementById('dRole').value = jdTitle;
+      hint.style.display = 'none';
+    });
+    hint.append(`Title in job description: "${jdTitle}" \u2014 `, btn);
+    hint.style.display = 'block';
+  }
   document.getElementById('dStatus').value         = a.status        || 'Researching';
   document.getElementById('dDateApplied').value    = a.date_applied  ? a.date_applied.split('T')[0] : '';
   document.getElementById('dJobSource').value      = a.job_source    || '';
