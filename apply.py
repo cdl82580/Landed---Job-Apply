@@ -2974,6 +2974,7 @@ _PREFLIGHT_FOCUS: dict[str, str] = {
 PREFLIGHT_AGENTS = frozenset(_PREFLIGHT_FOCUS)
 _MAX_PREFLIGHT_QUESTIONS = 4
 _PREFLIGHT_CLAUDE_TIMEOUT_S = 12
+_PREFLIGHT_ASK_AT_MOST = 3  # prompt target; parsing still tolerates up to _MAX_PREFLIGHT_QUESTIONS
 
 _PREFLIGHT_SYSTEM = """\
 You review a candidate's inputs before an AI agent runs and decide whether a few quick
@@ -2983,10 +2984,11 @@ The agent will produce {focus}
 
 Ask ONLY about things the job posting, resume, profile guide and the user's form fields
 cannot already answer, where the candidate's answer would change what the agent writes.
-Never ask for facts that appear in the inputs. Never ask generic questions. Ask at most
-{max_q}. Each question must be specific to this candidate and this role, answerable in
-a sentence, and may offer 2-4 short suggested choices when the options are clear.
-If nothing is worth asking, return an empty list.
+Never ask for facts that appear in the inputs. Never ask generic questions.
+Ask at most {max_q} questions. Each question must be specific to this candidate and this
+role, answerable in a sentence, and may offer 2-4 suggested choices when the options are clear.
+Keep it SHORT: each question one sentence of at most 20 words; each choice at most 5 words;
+no preamble. If nothing is worth asking, return an empty list.
 
 Return ONLY a JSON object, no preamble and no markdown fences:
 {{"questions": [{{"text": "<question>", "choices": ["<a>", "<b>"] or null}}]}}
@@ -3007,7 +3009,7 @@ def generate_preflight_questions(
     form_fields = "\n".join(
         f"{k}: {v}" for k, v in fields.items() if k != "job_posting" and str(v).strip()
     )
-    system = _PREFLIGHT_SYSTEM.format(focus=_PREFLIGHT_FOCUS[agent], max_q=_MAX_PREFLIGHT_QUESTIONS)
+    system = _PREFLIGHT_SYSTEM.format(focus=_PREFLIGHT_FOCUS[agent], max_q=_PREFLIGHT_ASK_AT_MOST)
     user = (
         f"Job Posting:\n---\n{job_posting[:6000] or '(not provided)'}\n---\n\n"
         f"Candidate Resume:\n---\n{resume_text[:6000]}\n---\n\n"
@@ -3016,7 +3018,7 @@ def generate_preflight_questions(
     )
     try:
         data = _parse_claude_json(
-            claude(system, user, max_tokens=1500, config=config, timeout=_PREFLIGHT_CLAUDE_TIMEOUT_S)
+            claude(system, user, max_tokens=600, config=config, timeout=_PREFLIGHT_CLAUDE_TIMEOUT_S)
         )
         raw_questions = data.get("questions")
         if not isinstance(raw_questions, list):

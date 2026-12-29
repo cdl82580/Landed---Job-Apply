@@ -2644,21 +2644,26 @@ async def preflight(req: PreflightRequest, request: Request):
         raise HTTPException(422, f"agent must be one of: {', '.join(sorted(PREFLIGHT_AGENTS))}")
     user_id = user_data["user_id"]
 
-    resume_bytes = storage.get_resume(user_id)
-    profile_text = storage.get_profile(user_id)
-    if not resume_bytes or resume_bytes[:4] != b"PK\x03\x04" or not profile_text:
-        return {"questions": []}
-
     fields = {k: str(v)[:_MAX_PREFLIGHT_FIELD_LEN] for k, v in req.fields.items()
               if k in _PREFLIGHT_FIELDS}
 
     def _generate() -> list[dict]:
+        # Everything blocking runs here, off the event loop: the storage reads
+        # (resume, profile, active model) go out concurrently.
+        t0 = time.monotonic()
+        with ThreadPoolExecutor(max_workers=3, thread_name_prefix="preflight-io") as io:
+            f_resume = io.submit(storage.get_resume, user_id)
+            f_profile = io.submit(storage.get_profile, user_id)
+            f_model = io.submit(lambda: req.model or _get_active_model())
+            resume_bytes, profile_text, model = f_resume.result(), f_profile.result(), f_model.result()
+        if not resume_bytes or resume_bytes[:4] != b"PK\x03\x04" or not profile_text:
+            return []
         tmp = tempfile.NamedTemporaryFile(suffix=".docx", delete=False, dir="/tmp")
         tmp.write(resume_bytes)
         tmp.close()
         try:
             config = WorkflowConfig(
-                model=req.model or _get_active_model(),
+                model=model,
                 progress=lambda _msg: None,
                 master_resume=Path(tmp.name),
                 profile_text=profile_text[:_MAX_PROFILE_TEXT_LEN],
@@ -2666,7 +2671,12 @@ async def preflight(req: PreflightRequest, request: Request):
                 user_label=user_data["email"],
             )
             _add_drive_context(req.agent, fields, user_id, config)
-            return generate_preflight_questions(req.agent, fields, config)
+            t1 = time.monotonic()
+            questions = generate_preflight_questions(req.agent, fields, config)
+            t2 = time.monotonic()
+            logger.info("preflight agent=%s questions=%d load=%.1fs generate=%.1fs model=%s",
+                        req.agent, len(questions), t1 - t0, t2 - t1, model)
+            return questions
         finally:
             Path(tmp.name).unlink(missing_ok=True)
 

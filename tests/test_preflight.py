@@ -482,3 +482,43 @@ def test_agents_page_minor_ui_fixes():
     assert "async function preflightGate(agent, fields, anchorEl, placeBefore" in html
     assert "jd_folder_id: _runJdFolderId" in html     # resume pre-flight sends the Drive JD folder
     assert "optimize_resume: String(doResume)" in html
+
+
+# ---------------------------------------------------------------------------
+# Latency
+# ---------------------------------------------------------------------------
+class TestPreflightLatency:
+    def test_prompt_asks_for_short_output_and_small_budget(self):
+        seen = {}
+
+        def fake_claude(system, user, **kw):
+            seen["system"], seen["max_tokens"] = system, kw["max_tokens"]
+            return '{"questions": []}'
+
+        cfg = apply.WorkflowConfig(progress=lambda m: None)
+        with patch("apply.claude", fake_claude), \
+             patch("apply.step1_read_inputs", return_value=("j", "r", "p")):
+            apply.generate_preflight_questions("resume", {}, cfg)
+        assert "at most 3 questions" in seen["system"]
+        assert "at most 20 words" in seen["system"]
+        assert seen["max_tokens"] <= 600
+
+    def test_storage_reads_happen_off_the_event_loop(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        threads = []
+        real_get = api.storage.get_resume
+
+        def spy(uid):
+            threads.append(_threading.current_thread().name)
+            return real_get(uid)
+
+        with patch("api.storage.get_resume", spy), patch("api.generate_preflight_questions", return_value=[]):
+            authed_client.post("/api/preflight", json=PF_BODY)
+        assert threads and threads[0].startswith("preflight")
+
+    def test_logs_stage_timings(self, authed_client, user_record, caplog):
+        _seed_user_with_resume(user_record)
+        with patch("api.generate_preflight_questions", return_value=QS), caplog.at_level("INFO"):
+            authed_client.post("/api/preflight", json=PF_BODY)
+        line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("preflight agent=resume"))
+        assert "questions=1" in line and "load=" in line and "generate=" in line
