@@ -763,6 +763,7 @@ async def score_application(app_id: str, request: Request):
     except LookupError:
         raise HTTPException(404, "Application not found")
     except Exception as e:
+        _log.exception("score failed app_id=%s", app_id)
         raise HTTPException(500, f"Scoring failed: {e}")
 
 
