@@ -2945,6 +2945,93 @@ Return ONLY a JSON object. No preamble, no markdown fences."""
     )
 
 
+# ---------------------------------------------------------------------------
+# Pre-flight clarifying questions
+# ---------------------------------------------------------------------------
+
+_PREFLIGHT_FOCUS: dict[str, str] = {
+    "resume":   "a tailored resume and cover letter. The decisions it makes: the single framing angle, "
+                "which stories and accomplishments lead, which competencies to feature, and how to pitch "
+                "seniority and domain fit for this specific role.",
+    "prep":     "an interview prep document. The decisions it makes: which stories to rehearse, how to "
+                "frame weak spots or transitions, and how to calibrate for the round type and the "
+                "interviewer's background.",
+    "thankyou": "a post-interview thank-you email. The decisions it makes: which conversation moments "
+                "to reference, which concern to address, and what follow-up to offer.",
+    "optimize": "edits to an existing resume and cover letter driven by the user's free-text instruction. "
+                "The decisions it makes: how to interpret anything ambiguous or underspecified in that "
+                "instruction.",
+    "aq":       "an answer to a job application question. The decisions it makes: which experience or "
+                "angle to use and how personal or technical to be.",
+}
+PREFLIGHT_AGENTS = frozenset(_PREFLIGHT_FOCUS)
+_MAX_PREFLIGHT_QUESTIONS = 4
+
+_PREFLIGHT_SYSTEM = """\
+You review a candidate's inputs before an AI agent runs and decide whether a few quick
+questions would make its output noticeably better.
+
+The agent will produce {focus}
+
+Ask ONLY about things the job posting, resume, profile guide and the user's form fields
+cannot already answer, where the candidate's answer would change what the agent writes.
+Never ask for facts that appear in the inputs. Never ask generic questions. Ask at most
+{max_q}. Each question must be specific to this candidate and this role, answerable in
+a sentence, and may offer 2-4 short suggested choices when the options are clear.
+If nothing is worth asking, return an empty list.
+
+Return ONLY a JSON object, no preamble and no markdown fences:
+{{"questions": [{{"text": "<question>", "choices": ["<a>", "<b>"] or null}}]}}
+"""
+
+
+def generate_preflight_questions(
+    agent: str,
+    fields: dict[str, str],
+    config: WorkflowConfig,
+) -> list[dict]:
+    """Return up to 4 clarifying questions for `agent`, or [] if none are worth asking
+    or the model's reply can't be parsed. Raises ValueError for an unknown agent."""
+    if agent not in PREFLIGHT_AGENTS:
+        raise ValueError(f"Unknown pre-flight agent: {agent}")
+
+    job_posting, resume_text, profile = step1_read_inputs(fields.get("job_posting", ""), config)
+    form_fields = "\n".join(
+        f"{k}: {v}" for k, v in fields.items() if k != "job_posting" and str(v).strip()
+    )
+    system = _PREFLIGHT_SYSTEM.format(focus=_PREFLIGHT_FOCUS[agent], max_q=_MAX_PREFLIGHT_QUESTIONS)
+    user = (
+        f"Job Posting:\n---\n{job_posting[:6000] or '(not provided)'}\n---\n\n"
+        f"Candidate Resume:\n---\n{resume_text[:6000]}\n---\n\n"
+        f"Candidate Profile & Voice Guide:\n---\n{profile[:4000]}\n---\n\n"
+        f"User's form fields:\n{form_fields or '(none)'}"
+    )
+    try:
+        data = _parse_claude_json(claude(system, user, max_tokens=1500, config=config))
+        raw_questions = data.get("questions")
+        if not isinstance(raw_questions, list):
+            return []
+    except Exception:
+        return []
+
+    questions: list[dict] = []
+    for item in raw_questions:
+        if not isinstance(item, dict):
+            continue
+        text = str(item.get("text") or "").strip()
+        if not text:
+            continue
+        choices = item.get("choices")
+        if isinstance(choices, list):
+            choices = [str(c).strip() for c in choices if str(c).strip()][:4] or None
+        else:
+            choices = None
+        questions.append({"id": f"q{len(questions) + 1}", "text": text, "choices": choices})
+        if len(questions) == _MAX_PREFLIGHT_QUESTIONS:
+            break
+    return questions
+
+
 THANKYOU_SYSTEM = """\
 You are a job application assistant helping the candidate write a post-interview
 thank-you email. Write in first person as the candidate. The email should feel

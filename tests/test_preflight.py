@@ -103,3 +103,56 @@ def test_resume_analysis_prompt_contains_answers():
         except RuntimeError:
             pass
     assert "A: Lead with the migration story" in seen["user"]
+
+
+# ---------------------------------------------------------------------------
+# generate_preflight_questions
+# ---------------------------------------------------------------------------
+import json as _json
+
+
+def _gen(agent="resume", reply=None, fields=None):
+    seen = {}
+
+    def fake_claude(system, user, **kw):
+        seen["system"], seen["user"] = system, user
+        return reply if isinstance(reply, str) else _json.dumps(reply)
+
+    cfg = apply.WorkflowConfig(progress=lambda m: None)
+    with patch("apply.claude", fake_claude), \
+         patch("apply.step1_read_inputs", return_value=("JD text", "resume text", "profile text")):
+        out = apply.generate_preflight_questions(agent, fields or {"job_posting": "JD text"}, cfg)
+    return out, seen
+
+
+class TestGeneratePreflightQuestions:
+    def test_returns_parsed_questions(self):
+        out, _ = _gen(reply={"questions": [
+            {"text": "Which story?", "choices": ["A", "B"]}, {"text": "Seniority?", "choices": None}]})
+        assert out == [{"id": "q1", "text": "Which story?", "choices": ["A", "B"]},
+                       {"id": "q2", "text": "Seniority?", "choices": None}]
+
+    def test_truncates_to_four(self):
+        out, _ = _gen(reply={"questions": [{"text": f"q{i}"} for i in range(7)]})
+        assert len(out) == 4
+
+    def test_bad_json_returns_empty(self):
+        assert _gen(reply="not json at all")[0] == []
+
+    def test_wrong_shape_returns_empty(self):
+        assert _gen(reply={"questions": "x"})[0] == []
+
+    def test_items_without_text_are_dropped(self):
+        out, _ = _gen(reply={"questions": [{"text": "  "}, {"choices": ["a"]}, {"text": "ok"}]})
+        assert [q["text"] for q in out] == ["ok"]
+
+    def test_prompt_mentions_agent_purpose(self):
+        _, seen = _gen("resume", {"questions": []})
+        assert "framing angle" in seen["system"]
+        _, seen = _gen("prep", {"questions": []})
+        assert "interviewer" in seen["system"]
+
+    def test_unknown_agent_raises(self):
+        import pytest
+        with pytest.raises(ValueError):
+            _gen("nope", {"questions": []})
