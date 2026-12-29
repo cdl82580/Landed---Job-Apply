@@ -994,7 +994,7 @@
     },
     {
       "name": "Application Questions",
-      "description": "Answer freeform application questions using the candidate's resume, JD, and profile. Supports tone control, character limits, and a two-phase clarification flow where the agent can ask follow-up questions before generating.",
+      "description": "Answer freeform application questions using the candidate's resume, JD, and profile. Supports tone control, character limits, and optional clarifying questions via POST /api/preflight before the run.",
       "item": [
         {
           "name": "POST /api/aq",
@@ -1019,7 +1019,7 @@
           "request": {
             "method": "POST",
             "url": "{{base_url}}/api/aq/{{aq_id}}/clarify",
-            "description": "Deprecated. AQ runs no longer pause for clarification; ask questions up front with POST /api/preflight and send the answers as `clarifications` on POST /api/aq.",
+            "description": "Removed. Always returns 410; ask questions up front with POST /api/preflight and send the answers as `clarifications` on POST /api/aq.",
             "header": [
               {
                 "key": "Content-Type",
@@ -1037,7 +1037,7 @@
           "request": {
             "method": "GET",
             "url": "{{base_url}}/api/aq/{{aq_id}}/stream",
-            "description": "SSE stream for AQ run. Event types: `progress` (status updates), `clarification` (agent needs follow-up answers — submit via /clarify), `done` (includes answer, char_count, follow_ups), `error`.",
+            "description": "SSE stream for AQ run. Event types: `progress` (status updates), `done` (includes answer, char_count, follow_ups), `error`.",
             "header": [
               {
                 "key": "Accept",

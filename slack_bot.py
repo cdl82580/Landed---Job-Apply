@@ -332,12 +332,6 @@ def _poll_aq(aq_id: str, timeout: int = 300) -> dict:
     return {"status": "timeout", "error": "Timed out waiting for answer to complete"}
 
 
-def _submit_aq_clarifications(aq_id: str, answers: dict[str, str]) -> dict:
-    r = _api("post", f"/api/aq/{aq_id}/clarify", json={"answers": answers})
-    r.raise_for_status()
-    return r.json()
-
-
 def _post_thankyou(job_posting: str, company: str, role: str, round_type: str,
                    interviewer: str = "", topics: str = "",
                    tone: str = "professional") -> dict:
@@ -1619,11 +1613,8 @@ def _start_aq_run(channel: str, client, company: str, role: str, question: str,
             aq_data = _post_aq(question, job_posting, company, role, tone, char_limit)
             aq_id   = aq_data["aq_id"]
 
-            # Poll — the agent may ask for clarification mid-run.
-            # In Slack we skip the interactive clarification flow and just let
-            # the agent answer with best-effort (clarification timeout → it
-            # generates anyway on second pass). For interactive clarification,
-            # use the web app.
+            # Clarifying questions (POST /api/preflight) are web-app only; Slack
+            # answers directly from the resume, JD and profile.
             status = _poll_aq(aq_id)
         except Exception as exc:
             client.chat_postMessage(channel=channel, text=_error_text("Error", exc))

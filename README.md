@@ -612,7 +612,7 @@ See `JobApply.postman_collection.json` for the full request/response reference.
 | GET | `/api/prep/{id}/status` | cookie | Poll prep status |
 | GET | `/api/prep/{id}/files/{name}` | cookie | Download prep DOCX |
 | POST | `/api/aq` | cookie | Start application question run → returns `{aq_id, machine_id}`; accepts optional `clarifications` |
-| POST | `/api/aq/{id}/clarify` | cookie | Deprecated — AQ no longer pauses for clarification; use `/api/preflight` before starting |
+| POST | `/api/aq/{id}/clarify` | cookie | Removed — always returns 410; use `/api/preflight` before starting |
 | GET | `/api/aq/{id}/stream` | cookie | SSE stream: `progress`, `done` (answer + char_count + follow_ups), `error` |
 | GET | `/api/aq/{id}/status` | cookie | Poll AQ status |
 | POST | `/api/thankyou` | cookie | Start thank-you email run → returns `{ty_id, machine_id}` |

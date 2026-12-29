@@ -1786,10 +1786,6 @@ class PreflightRequest(BaseModel):
     model: str | None = None
 
 
-class AQClarifyRequest(BaseModel):
-    answers: dict[str, str]
-
-
 _MAX_OPTIMIZE_INSTRUCTION_LEN = 4000
 
 class ThankYouRequest(BaseModel):
@@ -3158,10 +3154,9 @@ async def create_aq(req: AQRequest, request: Request, response: Response):
 
     aq_id = str(uuid.uuid4())
     q: Queue[dict | None] = Queue()
-    clarify_event = threading.Event()
     _app_questions[aq_id] = {
         "queue": q, "status": "queued", "result": None, "error": None,
-        "user_id": user_id, "clarify_event": clarify_event, "clarify_answers": None,
+        "user_id": user_id,
     }
     user_audit.log(user_id, "aq_started", user_data["email"], _client_ip(request),
                    aq_id=aq_id, company=req.company, role=req.role)
@@ -3251,18 +3246,9 @@ async def create_aq(req: AQRequest, request: Request, response: Response):
 
 
 @app.post("/api/aq/{aq_id}/clarify")
-async def clarify_aq(aq_id: str, req: AQClarifyRequest, request: Request):
-    user_data = _require_user(request)
-    entry = _app_questions.get(aq_id)
-    if not entry:
-        raise HTTPException(404, "AQ run not found")
-    if entry.get("user_id") != user_data["user_id"] and user_data.get("role") != "admin":
-        raise HTTPException(403, "Access denied")
-    if entry.get("status") != "running":
-        raise HTTPException(400, "AQ run is not awaiting clarification")
-    entry["clarify_answers"] = req.answers
-    entry["clarify_event"].set()
-    return {"status": "ok"}
+async def clarify_aq(aq_id: str, request: Request):
+    _require_user(request)
+    raise HTTPException(410, "AQ runs no longer pause for clarification. Call POST /api/preflight first and send the answers as `clarifications` on POST /api/aq.")
 
 
 @app.get("/api/aq/{aq_id}/stream")

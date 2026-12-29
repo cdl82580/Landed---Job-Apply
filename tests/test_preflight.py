@@ -235,7 +235,7 @@ def test_aq_prompt_never_requests_clarification():
         result = apply.generate_app_question_answer(cfg)
     assert "needs_clarification" not in seen["user"]
     assert "A: Lead with the migration story" in seen["user"]
-    assert result.answer == "Because." and not result.needs_clarification
+    assert result.answer == "Because."
 
 
 def test_aq_worker_does_not_block_or_ask(authed_client, user_record):
@@ -333,3 +333,34 @@ def test_agents_page_preflight_busy_is_per_form_and_ids_snapshotted():
     assert "_preflightBusy = new WeakSet()" in html
     for snap in ("const optAppId", "const aqAppId", "const prepAppId", "const tyAppId"):
         assert snap in html
+
+
+# ---------------------------------------------------------------------------
+# Cleanup
+# ---------------------------------------------------------------------------
+def test_aq_clarify_route_is_gone(authed_client, user_record):
+    _seed_user_with_resume(user_record)
+    r = authed_client.post("/api/aq/some-id/clarify", json={"answers": {"q": "a"}})
+    assert r.status_code == 410
+    assert "preflight" in r.json()["detail"].lower()
+
+
+def test_preflight_model_failure_is_logged(caplog):
+    cfg = apply.WorkflowConfig(progress=lambda m: None)
+
+    def boom(*a, **k):
+        raise RuntimeError("anthropic down")
+
+    with patch("apply.claude", boom), \
+         patch("apply.step1_read_inputs", return_value=("j", "r", "p")), \
+         caplog.at_level("WARNING", logger="apply"):
+        assert apply.generate_preflight_questions("resume", {}, cfg) == []
+    assert "anthropic down" in caplog.text
+
+
+def test_no_dead_clarification_code_left():
+    root = Path(__file__).resolve().parent.parent
+    assert not hasattr(apply.AppQuestionResult(answer="", char_count=0, follow_ups=[]), "needs_clarification")
+    assert "_submit_aq_clarifications" not in (root / "slack_bot.py").read_text()
+    assert "clarify_event" not in (root / "api.py").read_text()
+    assert "two-phase" not in (root / "frontend" / "index.html").read_text()

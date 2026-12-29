@@ -21,6 +21,7 @@ import argparse
 import base64
 import html
 import json
+import logging
 import os
 import re
 import shlex
@@ -65,6 +66,8 @@ PROFILE_FILE  = Path("profile.md")
 UNPACK_DIR    = Path("unpacked")
 OUTPUT_DIR    = Path("output")
 SCRIPTS_DIR   = Path("scripts/office")
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "claude-sonnet-5"
 
@@ -166,8 +169,6 @@ class AppQuestionResult:
     answer:                  str
     char_count:              int
     follow_ups:              list[str]
-    needs_clarification:     bool       = False
-    clarification_questions: list[str]  = field(default_factory=list)
 
 
 @dataclass
@@ -2991,6 +2992,7 @@ def generate_preflight_questions(
         if not isinstance(raw_questions, list):
             return []
     except Exception:
+        logger.warning("Pre-flight question generation failed for agent %s", agent, exc_info=True)
         return []
 
     questions: list[dict] = []
