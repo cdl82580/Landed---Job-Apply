@@ -1942,7 +1942,7 @@ posting does not state or clearly imply it — never guess):
 - "job_source": where the posting was published (e.g. LinkedIn, Greenhouse, Lever, Indeed, company careers page); infer from the posting URL when given
 - "location": location and work arrangement, e.g. "Remote (US)", "Hybrid - Austin, TX", "New York, NY"
 - "salary_range": compensation as stated, e.g. "$140,000 - $170,000"
-- "recruiter_name": a named recruiter, hiring manager or contact person
+- "recruiter_name": the full name only (no job title) of a named recruiter, hiring manager or contact person
 - "recruiter_email": that contact's email address, only if literally present
 
 Output the JSON object once, no commentary."""
