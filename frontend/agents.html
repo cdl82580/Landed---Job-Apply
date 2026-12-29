@@ -1828,15 +1828,16 @@
   // ── Pre-flight clarifying questions ───────────────────────────────
   // Resolves {question: answer} (non-blank answers only), or {} when there
   // are no questions, the request fails, or the user skips.
-  let _preflightBusy = false;
+  const _preflightBusy = new WeakSet();
   async function preflightGate(agent, fields, anchorEl) {
-    // A second submit while questions are loading/open is ignored: never resolve it.
-    if (_preflightBusy) return new Promise(() => {});
-    _preflightBusy = true;
+    // A second submit of the SAME form while its questions are loading/open is
+    // ignored (never resolved); other agent forms are unaffected.
+    if (_preflightBusy.has(anchorEl)) return new Promise(() => {});
+    _preflightBusy.add(anchorEl);
     const original = anchorEl.innerHTML;
     anchorEl.disabled = true;
     anchorEl.innerHTML = '<span class="spin"></span> Checking for questions…';
-    const restore = () => { anchorEl.innerHTML = original; anchorEl.disabled = false; _preflightBusy = false; };
+    const restore = () => { anchorEl.innerHTML = original; anchorEl.disabled = false; _preflightBusy.delete(anchorEl); };
 
     let questions = [];
     try {
@@ -1853,7 +1854,6 @@
 
     return new Promise((resolve) => {
       const panel = document.createElement('div');
-      panel.id = 'preflightPanel';
       panel.className = 'preflight-panel';
       const intro = document.createElement('p');
       intro.className = 'preflight-intro';
@@ -1889,10 +1889,10 @@
       const actions = document.createElement('div');
       actions.className = 'preflight-actions';
       const go = document.createElement('button');
-      go.type = 'button'; go.className = 'btn'; go.id = 'preflightGo';
+      go.type = 'button'; go.className = 'btn preflight-go';
       go.textContent = 'Run with answers';
       const skip = document.createElement('button');
-      skip.type = 'button'; skip.className = 'btn btn-ghost'; skip.id = 'preflightSkip';
+      skip.type = 'button'; skip.className = 'btn btn-ghost preflight-skip';
       skip.textContent = 'Run without questions';
       actions.append(go, skip);
       panel.appendChild(actions);
@@ -2234,9 +2234,11 @@
       return;
     }
 
+    const optAppId = _optAppId, optFolderId = _optFolderId;
+    const optCompany = _optCompanyCtx, optRole = _optRoleCtx;
     const optBtn = document.getElementById('optSubmitBtn');
     const optClar = await preflightGate('optimize', {
-      instruction, company: _optCompanyCtx, role: _optRoleCtx,
+      instruction, company: optCompany, role: optRole,
     }, optBtn);
 
     const optLog = document.getElementById('optLog');
@@ -2256,11 +2258,11 @@
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({
-          app_id:                _optAppId,
-          folder_id:             _optFolderId,
+          app_id:                optAppId,
+          folder_id:             optFolderId,
           instruction,
-          company:               _optCompanyCtx,
-          role:                  _optRoleCtx,
+          company:               optCompany,
+          role:                  optRole,
           optimize_resume:       doResume,
           optimize_cover_letter: doCover,
           ...withClarifications(optClar),
@@ -2455,6 +2457,7 @@
     _aqCompanyCtx = company;
     _aqRoleCtx    = role;
 
+    const aqAppId = _aqAppId;
     const aqClar = await preflightGate('aq', {
       question, job_posting: jd, company, role, tone,
     }, document.getElementById('aqSubmitBtn'));
@@ -2476,7 +2479,7 @@
         body:    JSON.stringify({
           question, job_posting: jd, company, role, tone,
           char_limit: charLimit,
-          ...((_aqAppId) ? { app_id: _aqAppId } : {}),
+          ...(aqAppId ? { app_id: aqAppId } : {}),
           ...withClarifications(aqClar),
         }),
       });
@@ -2649,6 +2652,7 @@
     _prepRoleCtx    = role;
     _prepRoundCtx   = round;
 
+    const prepAppId = _prepAppId;
     const prepClar = await preflightGate('prep', {
       job_posting: jd, company, role, round_type: round,
       focus: focus || '', interviewer: interviewer || '',
@@ -2677,7 +2681,7 @@
           interview_date: prepDate || null,
           interview_time: prepTime || null,
           location:    prepLocation || null,
-          ...(_prepAppId ? { app_id: _prepAppId } : {}),
+          ...(prepAppId ? { app_id: prepAppId } : {}),
           ...withClarifications(prepClar),
         }),
       });
@@ -2886,6 +2890,7 @@
     _tyRoleCtx    = role;
     _tyRoundCtx   = round;
 
+    const tyAppId = _tyAppId;
     const tyClar = await preflightGate('thankyou', {
       job_posting: jd, company, role, round_type: round, tone,
       interviewer: interviewer || '', topics: topics || '',
@@ -2912,7 +2917,7 @@
           tone,
           interviewer: interviewer || null,
           topics:      topics || null,
-          ...(_tyAppId ? { app_id: _tyAppId } : {}),
+          ...(tyAppId ? { app_id: tyAppId } : {}),
           ...withClarifications(tyClar),
         }),
       });

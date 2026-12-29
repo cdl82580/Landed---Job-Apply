@@ -602,7 +602,7 @@ See `JobApply.postman_collection.json` for the full request/response reference.
 | GET | `/api/resume-builder/{id}/stream` | cookie | SSE progress stream (`done` event includes `files.resume`) |
 | GET | `/api/resume-builder/{id}/status` | cookie | Poll resume-builder run status |
 | GET | `/api/resume-builder/{id}/files/{name}` | cookie | Download the generated master resume DOCX |
-| POST | `/api/preflight` | cookie | Ask 0-4 clarifying questions before a run: body `{agent: resume\|prep\|thankyou\|optimize\|aq, fields}` → `{questions: [{id, text, choices}]}`; never errors (empty list on any failure or after 15s). Send the answers as `clarifications` (`{question: answer}`) on the run request |
+| POST | `/api/preflight` | cookie | Ask 0-4 clarifying questions before a run: body `{agent: resume\|prep\|thankyou\|optimize\|aq, fields}` → `{questions: [{id, text, choices}]}`; rate-limited to 30/hour per IP (429); never errors otherwise (empty list on any failure or after 15s). Send the answers as `clarifications` (`{question: answer}`) on the run request |
 | POST | `/api/run` | cookie | Start resume generation run → returns `{run_id, machine_id}`; accepts `jd_folder_id` to load JD server-side from Drive and optional `clarifications` |
 | GET | `/api/run/{id}/stream` | cookie | SSE progress stream (`done` event includes `replacements_warning` if < 70% XML edits succeeded) |
 | GET | `/api/run/{id}/status` | cookie | Poll run status |

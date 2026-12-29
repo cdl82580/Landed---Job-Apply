@@ -242,7 +242,7 @@ def _get_client() -> anthropic.Anthropic:
 
 
 def claude(system: str, user: str, max_tokens: int = 4096,
-           config: WorkflowConfig | None = None) -> str:
+           config: WorkflowConfig | None = None, timeout: float | None = None) -> str:
     """Single-turn Claude call. Returns the text response.
 
     Uses the streaming endpoint even though callers get back a plain string —
@@ -258,7 +258,12 @@ def claude(system: str, user: str, max_tokens: int = 4096,
     thinking alone (vs. ~1.8k for the actual JSON) and blew through a
     16000-token budget with none of it visible to the caller."""
     model = config.model if config else DEFAULT_MODEL
-    with _get_client().messages.stream(
+    client = _get_client()
+    if timeout is not None:
+        # Callers with a hard deadline (pre-flight) must not sit through the SDK's
+        # default 600s read timeout and 2 retries.
+        client = client.with_options(timeout=timeout, max_retries=0)
+    with client.messages.stream(
         model=model,
         max_tokens=max_tokens,
         system=system,
@@ -2937,6 +2942,7 @@ _PREFLIGHT_FOCUS: dict[str, str] = {
 }
 PREFLIGHT_AGENTS = frozenset(_PREFLIGHT_FOCUS)
 _MAX_PREFLIGHT_QUESTIONS = 4
+_PREFLIGHT_CLAUDE_TIMEOUT_S = 12
 
 _PREFLIGHT_SYSTEM = """\
 You review a candidate's inputs before an AI agent runs and decide whether a few quick
@@ -2978,7 +2984,9 @@ def generate_preflight_questions(
         f"User's form fields:\n{form_fields or '(none)'}"
     )
     try:
-        data = _parse_claude_json(claude(system, user, max_tokens=1500, config=config))
+        data = _parse_claude_json(
+            claude(system, user, max_tokens=1500, config=config, timeout=_PREFLIGHT_CLAUDE_TIMEOUT_S)
+        )
         raw_questions = data.get("questions")
         if not isinstance(raw_questions, list):
             return []

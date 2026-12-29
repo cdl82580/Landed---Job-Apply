@@ -77,6 +77,7 @@ Application Tracker + Companies:
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import base64
 import hashlib
 import hmac
@@ -2589,6 +2590,12 @@ async def list_models(request: Request):
 
 _PREFLIGHT_TIMEOUT_S = 15
 _MAX_PREFLIGHT_FIELD_LEN = 8000
+_PREFLIGHT_FIELDS = frozenset({
+    "job_posting", "company", "role", "contact", "instruction", "question", "tone",
+    "round_type", "focus", "interviewer", "topics",
+})
+# Dedicated pool so slow model calls can't starve the SSE streams on the default executor.
+_preflight_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="preflight")
 
 
 @app.post("/api/preflight")
@@ -2598,6 +2605,7 @@ async def preflight(req: PreflightRequest, request: Request):
     user_data = _require_user(request)
     if user_data.get("role") == "admin":
         raise HTTPException(403, "Admin accounts cannot create runs")
+    _check_rate_limit(request, "preflight", 30, 3600)
     if req.agent not in PREFLIGHT_AGENTS:
         raise HTTPException(422, f"agent must be one of: {', '.join(sorted(PREFLIGHT_AGENTS))}")
     user_id = user_data["user_id"]
@@ -2607,7 +2615,8 @@ async def preflight(req: PreflightRequest, request: Request):
     if not resume_bytes or resume_bytes[:4] != b"PK\x03\x04" or not profile_text:
         return {"questions": []}
 
-    fields = {k: str(v)[:_MAX_PREFLIGHT_FIELD_LEN] for k, v in req.fields.items()}
+    fields = {k: str(v)[:_MAX_PREFLIGHT_FIELD_LEN] for k, v in req.fields.items()
+              if k in _PREFLIGHT_FIELDS}
 
     def _generate() -> list[dict]:
         tmp = tempfile.NamedTemporaryFile(suffix=".docx", delete=False, dir="/tmp")
@@ -2628,7 +2637,7 @@ async def preflight(req: PreflightRequest, request: Request):
 
     loop = asyncio.get_running_loop()
     try:
-        questions = await asyncio.wait_for(loop.run_in_executor(None, _generate), _PREFLIGHT_TIMEOUT_S)
+        questions = await asyncio.wait_for(loop.run_in_executor(_preflight_pool, _generate), _PREFLIGHT_TIMEOUT_S)
     except Exception:
         logger.warning("Pre-flight failed for agent %s", req.agent, exc_info=True)
         questions = []

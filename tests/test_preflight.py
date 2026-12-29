@@ -274,3 +274,62 @@ def test_agents_page_gates_every_agent_form_with_preflight():
         assert f"preflightGate('{agent}'" in html
     assert html.count("withClarifications(") >= 5
     assert "aqClarifyCard" not in html and "/clarify" not in html
+
+
+# ---------------------------------------------------------------------------
+# Final-review fixes
+# ---------------------------------------------------------------------------
+import threading as _threading
+from types import SimpleNamespace
+
+
+class TestPreflightHardening:
+    def test_rate_limited_after_30_calls(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        with patch("api.generate_preflight_questions", return_value=[]):
+            codes = [authed_client.post("/api/preflight", json=PF_BODY).status_code for _ in range(31)]
+        assert codes[:30] == [200] * 30 and codes[30] == 429
+
+    def test_unknown_fields_are_dropped(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        fields = {"company": "Acme", "role": "SE", "evil": "x" * 10, "job_posting": JD}
+        with patch("api.generate_preflight_questions", return_value=[]) as g:
+            authed_client.post("/api/preflight", json={"agent": "resume", "fields": fields})
+        assert set(g.call_args.args[1]) == {"company", "role", "job_posting"}
+
+    def test_runs_on_dedicated_small_pool(self, authed_client, user_record):
+        _seed_user_with_resume(user_record)
+        name = lambda *a, **k: [{"id": "q1", "text": _threading.current_thread().name, "choices": None}]
+        with patch("api.generate_preflight_questions", side_effect=name):
+            r = authed_client.post("/api/preflight", json=PF_BODY)
+        assert r.json()["questions"][0]["text"].startswith("preflight")
+        assert api._preflight_pool._max_workers == 2
+
+    def test_generator_uses_short_timeout(self):
+        seen = {}
+
+        def fake_claude(system, user, **kw):
+            seen.update(kw)
+            return '{"questions": []}'
+
+        cfg = apply.WorkflowConfig(progress=lambda m: None)
+        with patch("apply.claude", fake_claude), \
+             patch("apply.step1_read_inputs", return_value=("j", "r", "p")):
+            apply.generate_preflight_questions("resume", {}, cfg)
+        assert seen["timeout"] <= 14
+
+    def test_claude_timeout_disables_retries(self):
+        resp = SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text="hi")])
+        client = MagicMock()
+        stream = client.with_options.return_value.messages.stream.return_value
+        stream.__enter__.return_value.get_final_message.return_value = resp
+        with patch("apply._get_client", return_value=client):
+            assert apply.claude("s", "u", timeout=5) == "hi"
+        client.with_options.assert_called_once_with(timeout=5, max_retries=0)
+
+
+def test_agents_page_preflight_busy_is_per_form_and_ids_snapshotted():
+    html = (Path(__file__).resolve().parent.parent / "frontend" / "agents.html").read_text()
+    assert "_preflightBusy = new WeakSet()" in html
+    for snap in ("const optAppId", "const aqAppId", "const prepAppId", "const tyAppId"):
+        assert snap in html
