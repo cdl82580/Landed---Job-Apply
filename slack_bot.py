@@ -2523,7 +2523,8 @@ def rescore_view_submit(ack, body, client, view):
             blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"_{rationale}_"}})
         flags = result.get("preference_flags") or []
         if flags:
-            lines = [
+            lines = ([f":warning: Score capped at Stretch (would have been {result['uncapped_score']}) because of a preference mismatch."]
+                     if result.get("uncapped_score") is not None else []) + [
                 f"{':warning: *Mismatch*' if f.get('status') == 'mismatch' else ':grey_question: *Unclear*'} "
                 f"({f.get('topic')}): you want \"{f.get('preference')}\"; posting: {f.get('posting') or 'not stated'}"
                 for f in flags

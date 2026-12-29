@@ -2342,6 +2342,9 @@ class JobApplyBot(ActivityHandler):
             ]
             if rationale:
                 body.append({"type": "TextBlock", "text": rationale, "wrap": True, "spacing": "Medium", "isSubtle": True})
+            if result.get("uncapped_score") is not None:
+                body.append({"type": "TextBlock", "wrap": True, "spacing": "Small",
+                             "text": f"⚠️ Score capped at Stretch (would have been {result['uncapped_score']}) because of a preference mismatch."})
             for f in result.get("preference_flags") or []:
                 label = "⚠️ Mismatch" if f.get("status") == "mismatch" else "❓ Unclear"
                 body.append({"type": "TextBlock", "wrap": True, "spacing": "Small",

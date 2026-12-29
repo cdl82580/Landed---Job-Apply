@@ -361,7 +361,8 @@ def _start_application_pipeline(
                          score=score_payload["score"],
                          category=score_payload["category"],
                          rationale=score_payload.get("rationale", ""),
-                         preference_flags=score_payload.get("preference_flags", []))
+                         preference_flags=score_payload.get("preference_flags", []),
+                         uncapped_score=score_payload.get("uncapped_score"))
             except Exception as exc:
                 _log.exception("pipeline: thread fatal error app_id=%s: %s", app_id, exc)
                 try:

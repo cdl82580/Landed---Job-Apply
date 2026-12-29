@@ -325,3 +325,26 @@ class TestPrepDocxBuild:
         )
         assert js.count("new TextRun(") > 0
         assert js.count("noProof: true") == js.count("new TextRun(")
+
+
+class TestPreferenceCap:
+    @pytest.fixture(autouse=True)
+    def fn(self):
+        from apply import _apply_preference_cap
+        self.fn = _apply_preference_cap
+
+    def test_mismatch_caps_at_stretch(self):
+        assert self.fn(88, [{"status": "mismatch"}]) == (59, 88)
+
+    def test_unknown_does_not_cap(self):
+        assert self.fn(88, [{"status": "unknown"}]) == (88, None)
+
+    def test_no_flags_no_cap(self):
+        assert self.fn(88, []) == (88, None)
+
+    def test_already_below_cap_unchanged(self):
+        assert self.fn(45, [{"status": "mismatch"}]) == (45, None)
+
+    def test_category_is_stretch(self):
+        from apply import _match_category
+        assert _match_category(self.fn(95, [{"status": "mismatch"}])[0]) == "Stretch"

@@ -1992,13 +1992,13 @@ Return ONLY a JSON object with exactly these keys:
   ]
 }
 
-preference_flags: separate from the score. Check the JD against any work \
-preferences the candidate's profile states explicitly (the Preferences section's \
-"Work arrangement", "Acceptable locations" and "Max travel" lines are firm \
-constraints; "Open to" is looser) (remote/hybrid/onsite, \
-acceptable locations, maximum travel %, and any other stated constraint such as \
-salary floor or excluded role/company types). Do NOT let preferences change the \
-four dimension scores or the overall score. Emit an entry only when the profile \
+preference_flags: Check the JD against any work preferences the candidate's \
+profile states explicitly (the Preferences section's "Work arrangement", \
+"Acceptable locations" and "Max travel" lines are firm constraints; "Open to" is \
+looser), plus any other stated constraint such as salary floor or excluded \
+role/company types. Do NOT let preferences change the four dimension scores or \
+your overall score — the application caps the score itself when a mismatch is \
+flagged. Emit an entry only when the profile \
 states a preference on that topic: status "mismatch" when the JD clearly \
 conflicts with it (e.g. onsite or hybrid in a city outside the candidate's area \
 when they want remote-only; 40% travel when their limit is 20%), "unknown" when \
@@ -2022,6 +2022,19 @@ def _clean_preference_flags(raw) -> list[dict]:
             continue
         flags.append({k: str(f.get(k, ""))[:200] for k in ("topic", "status", "preference", "posting")})
     return flags
+
+
+# A clear conflict with a stated work preference caps the category at "Stretch"
+# (the highest score still below the "Good Match" threshold). "unknown" flags
+# never cap — the posting being silent isn't a conflict.
+PREFERENCE_CAP_SCORE = MATCH_CATEGORIES[1][0] - 1
+
+
+def _apply_preference_cap(score: int, flags: list[dict]) -> tuple[int, int | None]:
+    """Returns (final_score, uncapped_score) — uncapped_score is None if no cap applied."""
+    if score > PREFERENCE_CAP_SCORE and any(f["status"] == "mismatch" for f in flags):
+        return PREFERENCE_CAP_SCORE, score
+    return score, None
 
 
 def score_application_match(
@@ -2109,13 +2122,18 @@ Candidate Profile Guide:
         )
 
     score = max(0, min(100, int(round(float(data["score"])))))
-    return {
+    flags = _clean_preference_flags(data.get("preference_flags"))
+    score, uncapped = _apply_preference_cap(score, flags)
+    result = {
         "score":      score,
         "category":   _match_category(score),
         "dimensions": data.get("dimensions", {}),
         "rationale":  data.get("rationale", ""),
-        "preference_flags": _clean_preference_flags(data.get("preference_flags")),
+        "preference_flags": flags,
     }
+    if uncapped is not None:
+        result["uncapped_score"] = uncapped
+    return result
 
 
 # ---------------------------------------------------------------------------

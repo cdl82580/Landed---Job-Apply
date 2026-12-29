@@ -1261,7 +1261,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 <p><strong>If JD extraction fails</strong> (common for LinkedIn and other login-walled postings), the modal reveals a paste box right there — drop in the job description text and hit "Save &amp; continue" to finish the pipeline manually. You can also close the modal and let it keep running in the background ("Continue in background").</p>
 
 <h2>Score / Rescore</h2>
-<p>The Match column doubles as the scoring control — a badge shows the score and category (or "Not scored"), with a Score/Rescore button next to it. If you click it before a JD exists, it automatically runs the Drive-folder-and-JD-capture flow first, then scores. A ⚠ on the badge means the posting conflicts with a work preference in your profile (remote, location, travel) — hover the badge for details. It never changes the score.</p>
+<p>The Match column doubles as the scoring control — a badge shows the score and category (or "Not scored"), with a Score/Rescore button next to it. If you click it before a JD exists, it automatically runs the Drive-folder-and-JD-capture flow first, then scores. A ⚠ on the badge means the posting conflicts with a work preference in your profile (remote, location, travel) — hover the badge for details. If a mismatch is flagged, the score is capped at Stretch.</p>
 
 <h2>What's Not Here</h2>
 <p>No CSV export and no bulk actions on this page today — those exist for admins on the equivalent Applications tab in <a href="#" data-kb-link="admin-dashboard">the Admin Dashboard</a>, but not here. Calendar events aren't shown in this drawer either — interviews and deadlines linked to an application live on the separate <a href="#" data-kb-link="wf-calendar">Calendar</a> page.</p>
@@ -2179,10 +2179,10 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 </ul>
 
 <h2>Preference Warnings</h2>
-<p>The score measures skills, role type, seniority and differentiators — it does <strong>not</strong> change based on your work preferences. Instead, Claude also checks the posting against the work preferences in your Profile &amp; Voice Guide and lists anything that conflicts:</p>
+<p>The base score measures skills, role type, seniority and differentiators. Claude then also checks the posting against the work preferences in your Profile &amp; Voice Guide and lists anything that conflicts:</p>
 <ul>
-  <li><strong>Mismatch</strong> — the posting clearly conflicts with something you stated (for example you chose <em>Remote only</em> and the role is on-site, or the role needs 40% travel and your max is 20%)</li>
-  <li><strong>Unclear</strong> — you stated a preference but the posting doesn't say (for example no travel requirement is mentioned)</li>
+  <li><strong>Mismatch</strong> — the posting clearly conflicts with something you stated (for example you chose <em>Remote only</em> and the role is on-site, or the role needs 40% travel and your max is 20%). Any mismatch <strong>caps the score at 59, the top of Stretch</strong>, however strong the skills fit — the tracker, Slack and Teams show what the score would have been</li>
+  <li><strong>Unclear</strong> — you stated a preference but the posting doesn't say (for example no travel requirement is mentioned). This is a warning only and never lowers the score</li>
 </ul>
 <p>Warnings appear as a ⚠ on the tracker badge (hover for details), under the score during application setup, and in the <code>/rescore</code> reply in Slack and Teams. Preferences you haven't set are never flagged. To get the most precise checks, set <strong>Work arrangement</strong>, <strong>Acceptable locations</strong> and <strong>Max travel</strong> in the Preferences step of your profile wizard — free-text preferences like "open to occasional travel" can only be flagged loosely.</p>
 

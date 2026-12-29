@@ -1412,7 +1412,8 @@ function prefFlagLine(f) {
   const icon = f.status === 'mismatch' ? '⚠ Mismatch' : '? Unclear';
   return `${icon} (${f.topic}): you want "${f.preference}"; posting: ${f.posting || 'not stated'}`;
 }
-function prefFlagsText(m) { return (m.preference_flags || []).map(prefFlagLine).join('\n'); }
+function capLine(uncapped) { return uncapped != null ? `Score capped at Stretch (would have been ${uncapped}) because of a preference mismatch.` : ''; }
+function prefFlagsText(m) { return [capLine(m.uncapped_score), ...(m.preference_flags || []).map(prefFlagLine)].filter(Boolean).join('\n'); }
 
 function matchCell(a) {
   const m = a.match_score;
@@ -2421,6 +2422,12 @@ function openPipelineModal(appId) {
           r.className = 'pipe-rationale';
           r.textContent = msg.rationale;
           scoreEl.appendChild(r);
+        }
+        if (msg.uncapped_score != null) {
+          const c = document.createElement('span');
+          c.className = 'pipe-rationale';
+          c.textContent = capLine(msg.uncapped_score);
+          scoreEl.appendChild(c);
         }
         (msg.preference_flags || []).forEach(f => {
           const w = document.createElement('span');
