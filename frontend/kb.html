@@ -1217,21 +1217,11 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 </ol>
 <p>This is why the web machine stays scaled to 1 — SSE across multiple machines without shared state would lose events.</p>
 
-<h2>Clarifying Questions Before a Run</h2>
-<p>When you submit the Resume, Optimize, Application Questions, Interview Prep or Thank You form on the web app, it first calls <code>POST /api/preflight</code>. Claude looks at the job description, your resume and profile guide, and what you typed, and returns up to 3 short questions that would change the output (for example, which story to lead with). Suggested answers appear as chips you can click.</p>
-<ul>
-  <li><strong>Always optional</strong> — choose <em>Run with answers</em> to send what you filled in, or <em>Run without questions</em> to skip. Blank answers are ignored</li>
-  <li><strong>No questions needed?</strong> The run simply starts. The same happens if the question step fails or takes longer than 15 seconds</li>
-  <li>Answers are passed to the agent as <code>clarifications</code> on the run request and are used for that run only — they are not stored</li>
-  <li>The Resume form reads the JD from the selected application's Drive folder when the textarea is empty; Optimize also considers the JD and the text of the documents you ticked. Only folders linked to your own applications are read</li>
-  <li>Limited to 30 calls per hour per IP; Slack and Teams runs don't ask questions</li>
-</ul>
-
 <h2>Interview Prep</h2>
 <p>The prep workflow (<code>POST /api/prep</code>) generates a compact 2-page interview prep reference card. It follows the same SSE streaming pattern as the run workflow. Select an existing tracker application (which must have a saved <code>job_description.md</code> in its Drive folder), enter the interview round and an optional focus/slant, and hit <strong>Generate Prep</strong>. Company and role auto-fill from the selected application.</p>
 
 <h2>Application Questions</h2>
-<p>The <strong>Application Questions</strong> workflow (<code>POST /api/aq</code>) drafts answers to freeform application questions using your resume, JD, and profile. Select a tracker application (must have a saved <code>job_description.md</code>), paste the question, choose a tone (professional/conversational/technical/concise), and optionally set a character limit. Before it runs you may be asked a few clarifying questions — answer them or choose Run without questions. Output includes an editable answer with live character count, copy-to-clipboard, and follow-up refinement chips.</p>
+<p>The <strong>Application Questions</strong> workflow (<code>POST /api/aq</code>) drafts answers to freeform application questions using your resume, JD, and profile. Select a tracker application (must have a saved <code>job_description.md</code>), paste the question, choose a tone (professional/conversational/technical/concise), and optionally set a character limit. Before it runs you may be asked a few clarifying questions — answer them or choose Run without questions (see "Clarifying Questions Before a Run"). Output includes an editable answer with live character count, copy-to-clipboard, and follow-up refinement chips.</p>
 
 <h2>Thank You Email</h2>
 <p>The <strong>Thank You Email</strong> workflow (<code>POST /api/thankyou</code>) generates a post-interview thank-you email. Select a tracker application or enter the company and role manually, choose the interview round type and tone, and optionally add interviewer names and key topics discussed. Output is an editable email with subject line, copy-to-clipboard, DOCX download, and Google Drive upload.</p>
@@ -1255,10 +1245,10 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 
 <h2>The List</h2>
 <p>Each row shows Company (with logo), Role, Status, Match score, and a date column you can switch between Updated / Created / Applied. Click any column header to sort by it. A stats bar across the top totals Interviewing, Applied, Offers, and Rejected counts.</p>
-<p><strong>Filters:</strong> a search box (company, role, or domain), a Status pill row (Interviewing, Phone Screen, Applied, Researching, On Hold, Offer, Rejected, No Response, Not Applying), a Match pill row (Strong Match, Good Match, Stretch, Long Shot, Not Scored), and a type-to-search Tags dropdown (tick tags to include — an application matches if it has any of them — and press "Not" next to a tag to hide applications that have it; include and exclude combine, so you can show everything except "DUA Reported"). "✕ Clear" resets everything.</p>
+<p><strong>Filters:</strong> a search box (company, role, or domain), a Status pill row (Interviewing, Phone Screen, Applied, Researching, On Hold, Offer, Rejected, No Response, Not Applying), a Match pill row (Strong Match, Good Match, Stretch, Long Shot, Not Scored), and a DUA pill row (Filed / Not Filed). "✕ Clear" resets everything.</p>
 
 <h2>Adding &amp; Editing</h2>
-<p>A slide-out drawer handles both. Company Name and Role Title are required (with company-name autocomplete pulling a logo); everything else is optional — status, date applied, job source, location/remote, salary range, posting URL, custom tags (type a tag and press Enter; existing tags are suggested as you type), and recruiter name/email. New applications open straight into edit mode; existing ones open read-only with an Edit button.</p>
+<p>A slide-out drawer handles both. Company Name and Role Title are required (with company-name autocomplete pulling a logo); everything else is optional — status, date applied, job source, location/remote, salary range, posting URL, a "reported to unemployment (DUA)" checkbox, and recruiter name/email. New applications open straight into edit mode; existing ones open read-only with an Edit button.</p>
 
 <h2>Comments</h2>
 <p>The same drawer has a Notes &amp; Comments section — add one from a textarea, edit any comment inline via its pencil icon, or delete one via its trash icon (no confirmation prompt on delete).</p>
@@ -1372,7 +1362,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 <p>Every account: name/email, role, app count, run count, email-verified status, and a toggleable Last Login / Joined date column. Filter by name/email search, role, verified status, or a date range; sort any column. The only row action is <strong>Edit</strong>, which opens a modal for display name, email, role (user/admin), active/deactivated status, the verified checkbox, and a "Resend Verification" button. There's no delete-user action from this tab.</p>
 
 <h2>Applications</h2>
-<p>Every tracked application across every user, with the same status filter chips as the user-facing tracker plus a user filter. Edit opens the full application detail (priority, dates, job source, salary, URL, tags, recruiter, comments); Delete asks for confirmation first — this cannot be undone.</p>
+<p>Every tracked application across every user, with the same status filter chips as the user-facing tracker plus a user filter. Edit opens the full application detail (priority, dates, job source, salary, URL, DUA flag, recruiter, comments); Delete asks for confirmation first — this cannot be undone.</p>
 
 <h2>Agent Runs</h2>
 <p>Every run from every agent, filterable by type (Resume, Resume Builder, Optimize, App Questions, Interview Prep, Thank You, Match Score) and status (Completed, Failed, Running, Queued). Clicking a row opens a read-only detail drawer — identification, application, user, timing (with computed duration), output files/Drive link, and type-specific extras like the match score's reasoning or the optimize instruction that was given.</p>
@@ -1788,7 +1778,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 <p>Invoking <code>/apply</code> opens a modal where you paste the job posting, company name, and role title. The bot submits the run to the API and polls for completion, posting results back to you in Slack including a link to the Google Drive output folder.</p>
 
 <h2>/aq</h2>
-<p>Answers a freeform application question (e.g. "Describe a time you led a cross-functional team") using your resume, JD, and profile. Opens a modal where you select a tracker application, paste the question, choose a tone, and optionally set a character limit. The bot answers directly from your resume, JD, and profile.</p>
+<p>Answers a freeform application question (e.g. "Describe a time you led a cross-functional team") using your resume, JD, and profile. Opens a modal where you select a tracker application, paste the question, choose a tone, and optionally set a character limit. The bot answers directly from your resume, JD, and profile and posts the answer back to you. For clarifying questions before the run, use the web app's Application Questions form.</p>
 
 <h2>/prep</h2>
 <p>Generates interview prep materials for a role. Same modal pattern as <code>/apply</code> — paste the job posting, company, and role. The bot polls and posts the prep document link when complete.</p>
@@ -1955,7 +1945,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 <p>Generates a tailored resume, ATS resume, and cover letter. Submitting the Adaptive Card form picks up a saved job description from the selected application's most recently linked Drive folder automatically if one exists; otherwise a follow-up card asks you to paste the job posting once.</p>
 
 <h2>aq</h2>
-<p>Answers a freeform application question using your resume, JD, and profile. The bot answers directly from your resume, JD, and profile.</p>
+<p>Answers a freeform application question using your resume, JD, and profile. The bot answers directly from your resume, JD, and profile. For clarifying questions before the run, use the web app's Application Questions form.</p>
 
 <h2>prep</h2>
 <p>Generates interview prep materials for a role, same application-picker pattern as <code>apply</code>.</p>
@@ -1996,7 +1986,7 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 <p>Shows full application details, including a link to its linked Google Drive output folder (most recently linked run) if one exists, alongside the job posting link.</p>
 
 <h2>track update</h2>
-<p>Two-step: pick an application, then edit a form pre-filled from the current record — status, date applied, job source, location, salary, URL, tags (comma-separated), and recruiter. Setting status to Applied auto-sets the date applied.</p>
+<p>Two-step: pick an application, then edit a form pre-filled from the current record — status, date applied, job source, location, salary, URL, DUA flag, and recruiter. Setting status to Applied auto-sets the date applied.</p>
 
 <h2>track note</h2>
 <p>Adds a comment to an application record.</p>
@@ -2129,7 +2119,10 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 
 <h2>Output</h2>
 <p>A single DOCX uploaded to Drive under the application's run folder, available for immediate download. Filenames follow the pattern: <code>InterviewPrep_CoreyLaverdiere_[Company]_[Role]_[Interviewer].docx</code>.</p>
-      `
+
+<h2>Clarifying Questions</h2>
+<p>Before generating, the form may ask a few questions based on the JD, your resume and the round you picked — for example, which story to rehearse or how to handle a gap. They are optional and only used for that one prep doc. See "Clarifying Questions Before a Run".</p>
+`
     },
     {
       id: 'wf-optimize',
@@ -2148,6 +2141,9 @@ P1: "When [Company] talks about 90-day implementation cycles, I recognize that a
 
 <h2>How to Trigger</h2>
 <p>After a run completes on the Agent page, an <strong>Optimize</strong> section appears. Select which documents to revise (resume, cover letter, or both), type your instruction, and hit Optimize. Progress streams via SSE exactly like the main run.</p>
+
+<h2>Clarifying Questions</h2>
+<p>When you click Optimize, the form may first ask a couple of questions about your instruction — for example, which part of the resume matters most or how far to go. It can see the job description and the text of the documents you ticked. All answers are optional; choose Run without questions to skip. See "Clarifying Questions Before a Run".</p>
 
 <h2>Authorization</h2>
 <p>The optimize endpoint verifies that the target Drive folder belongs to your account by checking it against your application records. You can only optimize folders linked to your own applications.</p>
@@ -2338,6 +2334,81 @@ fly deploy --app job-apply-corey</code></pre>
       `
     },
 
+    {
+      id: 'wf-preflight-questions',
+      category: 'workflow',
+      title: 'Clarifying Questions Before a Run',
+      snippet: 'Why the agent forms sometimes ask a few questions before they start, how to answer or skip them, and when you won\'t see them.',
+      readTime: '2 min',
+      body: `<h2>What It Is</h2>
+<p>Before the Resume, Optimize, Application Questions, Interview Prep and Thank You agents start, the web app can ask you up to three short questions. They are specific to your job description and resume — for example, "Which story should lead: the migration project or the platform build?" or "Do you have hands-on experience with X, which your resume doesn't show?" Your answers go into the agent's prompt so the output fits better the first time.</p>
+
+<h2>How to Use It</h2>
+<ol>
+  <li>Fill in the form as usual and click the submit button (Generate, Optimize Documents, Generate Answer, and so on)</li>
+  <li>After a few seconds, a box of questions appears above the button. Click a suggested answer to fill it in, or type your own</li>
+  <li>Click <strong>Run with answers</strong> to start with what you filled in, or <strong>Run without questions</strong> to skip them entirely</li>
+</ol>
+<p>Every question is optional. Leave any blank and it is ignored. You can answer one and skip the rest.</p>
+
+<h2>When You Won't See Questions</h2>
+<ul>
+  <li><strong>Nothing worth asking.</strong> If your inputs already answer what the agent needs, the run simply starts</li>
+  <li><strong>The question step failed or was slow.</strong> It never blocks a run — if it errors or takes longer than 15 seconds, the run starts without questions</li>
+  <li><strong>You've used it a lot.</strong> It is limited to 30 times per hour. After that the run starts without questions until the limit resets</li>
+  <li><strong>Slack and Teams.</strong> Runs started from the bots don't ask questions; they answer directly from your resume, the JD and your profile</li>
+  <li><strong>Build Master Resume.</strong> The resume builder wizard doesn't use it</li>
+</ul>
+
+<h2>What It Looks At</h2>
+<p>The job description, your master resume, your Profile &amp; Voice Guide, and whatever you typed in the form. For the Resume form, if the job description box is empty but the selected application has a saved JD in Drive, it reads that one. For Optimize, it also reads the JD and the text of the documents you ticked, so it can ask about what is actually in them. It only reads Drive folders that belong to your own applications.</p>
+
+<h2>What Happens to Your Answers</h2>
+<p>They are added to the agent's prompt for that one run and are not stored anywhere else. Next time you run the same form you'll get a fresh set of questions.</p>
+
+<h2>Troubleshooting</h2>
+<ul>
+  <li><strong>The questions never appear.</strong> Expected when there is nothing to ask. If you always get none, check that your master resume and Profile &amp; Voice Guide are saved — without both, the step is skipped</li>
+  <li><strong>It feels slow.</strong> It normally takes about 3 seconds. If it takes much longer than that, tell us — the form will give up and run after 15 seconds</li>
+  <li><strong>I clicked a refinement suggestion on an Application Questions answer and no questions appeared.</strong> That's intentional; refinements re-run straight away</li>
+</ul>`
+    },
+    {
+      id: 'admin-preflight',
+      category: 'admin',
+      title: 'Pre-flight Questions — API & Troubleshooting',
+      snippet: 'How POST /api/preflight works, its limits and failure modes, and how to read its timing log.',
+      readTime: '3 min',
+      adminOnly: true,
+      body: `<h2>Overview</h2>
+<p><code>POST /api/preflight</code> returns clarifying questions for one of five agents (<code>resume</code>, <code>prep</code>, <code>thankyou</code>, <code>optimize</code>, <code>aq</code>) before the run starts. It is stateless: nothing is held on the server between the question step and the run. The client sends the user's answers as <code>clarifications</code> (<code>{question text: answer}</code>) on the normal run request. Full field list and examples are in the API reference.</p>
+
+<h2>Behavior</h2>
+<ul>
+  <li>One Claude call using the active model with a 12 second client timeout and retries disabled. The prompt asks for at most 3 one-sentence questions; the server accepts up to 4</li>
+  <li>The endpoint never fails a run: any error, a missing resume or profile, an unparseable model reply, or a 15 second overall timeout returns <code>{"questions": []}</code></li>
+  <li>Admin accounts get 403, unknown agents get 422, and more than 30 calls per hour from one IP gets 429</li>
+  <li>Only whitelisted <code>fields</code> keys are used. <code>jd_folder_id</code> (resume) and <code>folder_id</code> (optimize) are resolved to Drive context only if the folder is linked to one of the caller's applications; otherwise they are ignored</li>
+  <li>It runs on its own two-thread pool so slow model calls can't starve the SSE progress streams</li>
+</ul>
+
+<h2>Reading the Timing Log</h2>
+<p>Each call logs one line, visible in <code>fly logs</code>:</p>
+<pre>preflight agent=resume questions=2 load=0.5s generate=2.2s read=0.0s model=2.2s model_id=claude-sonnet-5</pre>
+<ul>
+  <li><code>load</code> — storage reads (resume, profile, model setting), run concurrently</li>
+  <li><code>read</code> — extracting resume text. This reads the .docx XML directly; it used to call pandoc, which took about 7 seconds per call on the Fly machine</li>
+  <li><code>model</code> — the Claude call. It scales with output length, which is why the prompt asks for short questions</li>
+  <li>Healthy total is about 3 seconds end to end. A <code>model</code> value near 12s means the client timeout is being hit</li>
+</ul>
+
+<h2>Troubleshooting</h2>
+<ul>
+  <li><strong>Users report questions never appear.</strong> Look for <code>Pre-flight question generation failed</code> or <code>Pre-flight failed for agent</code> warnings (they include the stack trace). Common causes: Anthropic errors, a bad active-model setting, or the user has no resume/profile saved</li>
+  <li><strong>Questions appear but ignore Drive documents.</strong> The folder isn't linked to one of the user's applications, or Drive auth has expired (see Google Drive Auth Errors)</li>
+  <li><strong>Many 429s.</strong> The limit is per IP; users behind a shared office or VPN address share it</li>
+</ul>`
+    },
   ]
 };
 
