@@ -1943,7 +1943,7 @@ posting does not state or clearly imply it — never guess):
 - "location": location and work arrangement, e.g. "Remote (US)", "Hybrid - Austin, TX", "New York, NY"
 - "salary_range": compensation as stated, e.g. "$140,000 - $170,000"
 - "recruiter_name": the full name only (no job title) of a named recruiter, hiring manager or contact person
-- "recruiter_email": that contact's email address, only if literally present
+- "recruiter_email": that named person's own email address, only if literally present next to their name. Never a shared or generic inbox (careers@, talent@, recruiting@, recruitment@, jobs@, hr@, accommodations@, ability@, candidate accommodations or EEO contacts): use "" for those, and use "" whenever recruiter_name is ""
 
 Output the JSON object once, no commentary."""
 
